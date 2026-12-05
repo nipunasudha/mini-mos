@@ -17,6 +17,8 @@ services:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
       POSTGRES_DB: ledger
+    ports:
+      - "127.0.0.1:5432:5432" # for pgAdmin/psql on this machine only; not reachable from the network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d ledger"]
       interval: 2s
