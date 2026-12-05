@@ -1,6 +1,6 @@
 # Runbook
 
-Bootstrap, apply/destroy and Terratest. (Demo-day checklist and troubleshooting are added in Milestone 4.)
+How to set up the project, bring the cluster up and down, run the infrastructure tests, get ready for the demo, and fix the things that most often go wrong.
 
 Needs: `gcloud` (logged in), `gke-gcloud-auth-plugin` (`gcloud components install gke-gcloud-auth-plugin`), `terraform` 1.17+, `kubectl`, `gh`, `jq`, Go 1.27.
 
@@ -63,12 +63,12 @@ These values change only if the registry module is destroyed and recreated. `PLA
 ## 4. Argo CD UI
 
 ```sh
-kubectl -n argocd port-forward svc/argocd-server 8080:443
+kubectl -n argocd port-forward svc/argocd-server 8081:443
 # user: admin   password:
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-Open https://localhost:8080 (accept the self-signed certificate).
+Open https://localhost:8081 (accept the self-signed certificate). Port 8081 keeps port 8080 free for the `ledger-api` port-forward used in the demo.
 
 ## 5. Pause between demos (the daily default)
 
@@ -126,7 +126,7 @@ All tests live in `infra/test/`. Each tier is a separate command; build tags sto
 - Static: `terraform init -backend=false` + `validate` on every module, fixture and `envs/dev`, plus `terraform fmt -check -recursive`. CI runs it on every infra PR.
 - Plan: asserts on the planned resources (spot pool 2-4, default pool removed, private nodes, Workload Identity, Dataplane V2, WIF condition, registry format). Creates nothing.
 - Live: applies `fixtures/gke-stack` with a random name suffix, then checks the real cluster (spot nodes Ready, no external IPs, image pull through NAT, NetworkPolicy enforced, registry exists) and always destroys. Fixtures use their own local state, so `envs/dev` is never touched. The test needs your public IP in the authorised networks: it detects it, or set `MASTER_AUTHORIZED_CIDR=<ip>/32`.
-- Full stack: also installs Argo CD and the root app from `main`, waits for every Application to be Synced/Healthy, runs the pre-destroy step from section 5, destroys and checks that no PV disks are left. It doubles as the demo-day rehearsal and gives the timings above.
+- Full stack: also installs Argo CD and the root app from `main`, waits for every Application to be Synced/Healthy, runs the pre-destroy step from section 6, destroys and checks that no PV disks are left. It doubles as the demo-day rehearsal and gives the timings above.
 
 ### Iterating without paying for a new cluster each time
 
@@ -156,7 +156,7 @@ terraform destroy \
   -var "master_authorized_cidrs=$(jq -c .Vars.master_authorized_cidrs $V)"
 ```
 
-For `fixtures/platform`, run the pre-destroy step from section 5 first (against that cluster). Then confirm nothing is left in the console or with:
+For `fixtures/platform`, run the pre-destroy step from section 6 first (against that cluster). Then confirm nothing is left in the console or with:
 
 ```sh
 gcloud container clusters list
@@ -167,3 +167,126 @@ gcloud iam service-accounts list
 ```
 
 Deleted Workload Identity pools and service accounts keep their IDs reserved for 30 days. This is why fixtures add a random suffix to every name.
+
+## 8. Demo-day checklist
+
+The demo takes about 8 minutes. Start getting ready an hour before, because the cluster needs about 10 minutes to come back and the rest of the time is for checking that everything works.
+
+### An hour before
+
+1. **Bring the cluster up.** From a paused cluster, run `make infra-up` (about 10 minutes until every pod is Ready). From nothing, run `terraform apply` in `infra/envs/dev` (about 13 minutes). If your public IP has changed since last time, update `master_authorized_cidrs` in `terraform.tfvars` first, or Terraform cannot reach the cluster.
+2. **Point kubectl at the cluster.**
+   ```sh
+   cd infra/envs/dev
+   eval "$(terraform output -raw get_credentials_command)"
+   ```
+3. **Check that every Argo CD app is Synced and Healthy.** Right after an unpause the status can be out of date for a few minutes (see section 9), so wait until the list settles.
+   ```sh
+   kubectl -n argocd get applications
+   ```
+   Expect `root`, `strimzi-operator`, `cnpg-operator`, `kube-prometheus-stack`, `mos-kafka`, `mos-postgres`, `mos-observability`, `ledger-api` and `bill-scheduler`, all `Synced` and `Healthy`. Also check that nothing is stuck:
+   ```sh
+   kubectl get pods -A | grep -v -E 'Running|Completed'
+   ```
+4. **Open the three port-forwards**, each in its own terminal tab, and leave them running.
+   ```sh
+   kubectl -n argocd port-forward svc/argocd-server 8081:443                    # Argo CD: https://localhost:8081
+   kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80 # Grafana: http://localhost:3000
+   kubectl -n mos port-forward svc/ledger-api 8080:8080                         # ledger-api: http://localhost:8080
+   ```
+5. **Get the two passwords.** Both users are called `admin`. Each chart generates its password when it is installed, so the passwords are different after every rebuild.
+   ```sh
+   kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+   kubectl -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+   ```
+   Log in to both and open the Grafana dashboard called "mini-MOS".
+6. **Do a dry run of the money flow.** It creates a fresh client every time, so it is safe to repeat.
+   ```sh
+   BASE_URL=http://localhost:8080 scripts/demo.sh
+   ```
+   It should end with all three due bills paid. If a bill stays `scheduled` after the second deposit, look at the `bill-scheduler` logs (`kubectl -n mos logs deploy/bill-scheduler`).
+7. **Check that the notifier pull request is open and green, and not merged.**
+   ```sh
+   gh pr view feat/notifier --repo nipunasudha/mini-mos
+   gh pr checks feat/notifier --repo nipunasudha/mini-mos
+   ```
+8. **Check that the dashboard moves.** In a spare terminal run `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh`, watch the request rate panel climb in Grafana, then stop it with Ctrl-C.
+
+### The demo, in order
+
+1. Show the diagram in the README.
+2. Show `infra/modules`, run `terraform plan` in `infra/envs/dev` (it should say no changes), and show the Terratest assertions in `infra/test/provisioning_test.go`.
+3. Show the Argo CD app tree, all green, and explain the sync waves.
+4. **Merge the notifier pull request** and watch the new app appear:
+   ```sh
+   kubectl -n argocd get applications -w
+   kubectl -n mos logs deploy/notifier -f
+   ```
+   The `notifier` pod may show `ImagePullBackOff` for a few minutes. This is expected. Nothing has built the notifier image yet: it is built and pushed by CI only after the merge, and CI then commits the image tag. Argo CD creates the app as soon as it sees the new folder, so the pod first asks for an image that does not exist. It fixes itself once Argo CD syncs the tag commit. Start the next step while you wait.
+5. Run `BASE_URL=http://localhost:8080 scripts/demo.sh`. Once the notifier is running, its log shows the shortfall warnings for rent and power, and after the second deposit all three bills are paid.
+6. Replay every event and show that nothing changes: `scripts/redeliver.sh k8s`.
+7. Show self-healing: `kubectl -n mos scale deploy/ledger-api --replicas=0`, then `kubectl -n mos get pods -w`. Argo CD puts the 2 replicas back within about a minute.
+8. In Grafana, show the lag alert. Start `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh` in one terminal, run `scripts/scheduler.sh stop` in another, and watch the consumer lag panel climb toward the `MiniMosConsumerLagHigh` alert (it fires above 20 for one minute). Then run `scripts/scheduler.sh start` and watch the lag drain, and stop the traffic with Ctrl-C.
+9. Say what you would do next (the last section of the README).
+
+### Afterwards
+
+- To keep the cluster for the next demo, run `make infra-pause`. It takes about 4 minutes and costs almost nothing while paused (section 5).
+- To remove everything that costs money, follow the pre-destroy step in section 6, then run `make infra-down`.
+- The notifier is now part of `main`, so the live merge cannot be repeated until that change is reverted.
+
+## 9. Common failures and fixes
+
+Each entry gives what you will see, one command that confirms it, and the fix. Fix things in Git, not with `kubectl apply`: Argo CD would undo a manual change.
+
+### The five most likely
+
+**1. An operator's CRDs are not ready yet.**
+- Symptom: an Argo CD app is OutOfSync or Degraded with an error such as `no matches for kind "Kafka" in version "kafka.strimzi.io/v1"` (or `Cluster` for Postgres, `ServiceMonitor` for monitoring).
+- Confirm: `kubectl get crd | grep -E 'strimzi|cnpg|monitoring.coreos'`. If a group is missing, its operator app has not finished.
+- Fix: this normally sorts itself out, because the operators sit in an earlier sync wave (-3) than the things that use them (-2 to 0), and `mos-kafka`, `mos-postgres` and `mos-observability` use `SkipDryRunOnMissingResource` so a missing CRD does not fail the sync. If an app stays stuck after its operator is Healthy, force a fresh look at Git with `kubectl -n argocd annotate application <app> argocd.argoproj.io/refresh=hard`, or press Refresh and then Sync in the Argo CD UI. If waves seem to be ignored altogether, check that the health rule for Applications is present: `kubectl -n argocd get cm argocd-cm -o yaml | grep -A2 'health.argoproj.io_Application'`.
+
+**2. A ServiceMonitor or PodMonitor is not picked up.**
+- Symptom: a service is missing from the Prometheus targets page, or the Grafana panels are empty.
+- Confirm: `kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090`, then open http://localhost:9090/targets. Also run `kubectl -n mos get servicemonitor,podmonitor`.
+- Fix: by default Prometheus only reads monitors labelled with its own Helm release. `deploy/platform/kube-prometheus-stack.yaml` turns that off (`serviceMonitorSelectorNilUsesHelmValues`, `podMonitorSelectorNilUsesHelmValues` and `ruleSelectorNilUsesHelmValues` are `false`), so check those are still `false`. A ServiceMonitor also needs a `Service` whose port is named `http` and whose labels match its selector. The Kafka exporter has no Service, which is why it has a PodMonitor.
+
+**3. CI cannot authenticate to Google Cloud (WIF).**
+- Symptom: the "Authenticate to Google Cloud" step fails, or the build is green but no image appears and no tag is committed.
+- Confirm: `gh run view --log-failed --repo nipunasudha/mini-mos`, and `gh variable list --repo nipunasudha/mini-mos`.
+- Fix: three things cause this.
+  - The repo variables are missing or stale. Set them again as in section 3. The workflow quietly skips the push and the tag commit while `WIF_PROVIDER` is empty, which is the "green but nothing happened" case.
+  - The provider only accepts tokens from one repo (`attribute_condition` in `infra/modules/registry`). If the `github_repo` Terraform variable is not exactly `owner/name`, every login is rejected. See it with `gcloud iam workload-identity-pools providers describe github-oidc --workload-identity-pool=github --location=global --format='value(attributeCondition)'`.
+  - The job that logs in needs `permissions: id-token: write`. The `build` job in `services.yml` has it, so check a new workflow does too.
+
+**4. NAT is missing, so image pulls fail.**
+- Symptom: pods stay in `ImagePullBackOff`, and the failing images come from Docker Hub, Quay or GitHub (the operators, Grafana, Prometheus). Images from our own Artifact Registry still pull, because they go over Private Google Access.
+- Confirm: `kubectl -n <namespace> describe pod <pod>` shows a timeout rather than "not found", and `gcloud compute routers list` then `gcloud compute routers nats list --router=<router> --region=us-east1` shows no NAT.
+- Fix: run `make infra-up` (or `terraform apply` in `infra/envs/dev`) to recreate it. The Terratest live tier checks exactly this. If the error says "not found" for one of our own images, that is a different problem: the image tag has not been built yet (see the notifier note in section 8).
+
+**5. A Kafka topic does not exist.**
+- Symptom: `ledger-api` or `bill-scheduler` logs an unknown topic error, or no events flow.
+- Confirm: `kubectl -n mos get kafkatopic` (every topic should be `READY True`), then `kubectl -n mos logs deploy/mos-kafka-entity-operator -c topic-operator --tail=50`.
+- Fix: the broker has `auto.create.topics.enable: false`, so topics exist only as `KafkaTopic` files in `deploy/platform/mos-kafka/`. A topic must carry the label `strimzi.io/cluster: mos-kafka` and have the exact name the services use. Kafka storage is ephemeral, so after a pause or a broker restart the broker is empty, and the Topic Operator recreates the topics. If it has not, the entity operator pod is probably not Ready yet.
+
+### The ones we actually hit
+
+**Node pool fails with `SSD_TOTAL_GB exceeded`.**
+- Symptom: `terraform apply` fails while creating the node pool on a fresh project.
+- Confirm: `gcloud compute regions describe us-east1 --format=yaml | grep -B1 -A1 SSD_TOTAL_GB` shows usage at the limit.
+- Fix: new projects have a small SSD quota, and GKE's default 100 GB boot disk counts against it. The node pool already asks for 50 GB `pd-standard` disks, which use the larger HDD quota. If it still fails, other disks are using the quota: list them with `gcloud compute disks list`, delete leftovers, or ask for a quota increase.
+
+**Grafana restarts in a loop (OOMKilled).**
+- Symptom: the Grafana pod keeps restarting.
+- Confirm: `kubectl -n monitoring describe pod -l app.kubernetes.io/name=grafana | grep -A3 'Last State'` shows `OOMKilled`.
+- Fix: Grafana needs about 300 MB while starting, and a 256Mi limit killed it. The limit in `deploy/platform/kube-prometheus-stack.yaml` is 512Mi. If it happens again, raise it there and push.
+
+**Argo CD shows stale or wrong status right after an unpause.**
+- Symptom: apps show `Unknown`, `Progressing` or `OutOfSync`, for a few minutes while pods are still starting.
+- Confirm: `kubectl get pods -A | grep -v -E 'Running|Completed'` lists pods that are still starting.
+- Fix: wait. After an unpause, pods pull their images and start in order, which takes about 10 minutes. Only if an app is still wrong once its pods are Ready, hard refresh it: `kubectl -n argocd annotate application <app> argocd.argoproj.io/refresh=hard`.
+
+**Consumer lag shows `-1`, or a negative total.**
+- Symptom: a lag query returns -1 for some partitions, or a sum below zero.
+- Confirm: in Prometheus, run `kafka_consumergroup_lag{consumergroup="bill-scheduler"}`. Partitions that have never had a committed offset report -1.
+- Fix: nothing is broken. -1 is a marker, not a lag. The dashboard panel and the `MiniMosConsumerLagHigh` alert already filter it out with `>= 0`, so use the same filter in any new query.
