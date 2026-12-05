@@ -1,4 +1,5 @@
-SERVICES := ledger-api bill-scheduler
+# Every folder under services/ is a service, so a new one needs no edit here.
+SERVICES := $(notdir $(wildcard services/*))
 # Pinned: lint results should not change because a new linter release came out.
 LINT_IMAGE := golangci/golangci-lint:v2.15.0
 
