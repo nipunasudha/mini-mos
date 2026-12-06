@@ -26,11 +26,11 @@ Then configure `envs/dev`:
 
 ```sh
 cd infra/envs/dev
-cp terraform.tfvars.example terraform.tfvars   # git-ignored; set project_id, state_bucket, your IP
+cp terraform.tfvars.example terraform.tfvars   # git-ignored; set project_id and state_bucket
 terraform init -backend-config="bucket=$BUCKET"
 ```
 
-`master_authorized_cidrs` must contain your current public IP (`curl -s https://checkip.amazonaws.com`), because Terraform installs Argo CD through the cluster's public endpoint. If your IP changes, update the tfvars and apply again.
+There is no IP allow-list. The cluster has no public IP endpoint: you and Terraform (which installs Argo CD) reach it through GKE's DNS endpoint, and Google checks your `gcloud` login (IAM), not your IP. It works from any network, but your account needs `container.clusters.connect` and a Kubernetes role (project Owner or `roles/container.admin` is enough).
 
 ## 2. Apply
 
@@ -124,8 +124,8 @@ All tests live in `infra/test/`. Each tier is a separate command; build tags sto
 | Full stack | `cd infra/test && go test -v -count=1 -timeout 90m -tags provisioning -run TestPlatformBootstrap ./...` | same | one cluster, 35-45 min (to be measured) |
 
 - Static: `terraform init -backend=false` + `validate` on every module, fixture and `envs/dev`, plus `terraform fmt -check -recursive`. CI runs it on every infra PR.
-- Plan: asserts on the planned resources (spot pool 2-4, default pool removed, private nodes, Workload Identity, Dataplane V2, WIF condition, registry format). Creates nothing.
-- Live: applies `fixtures/gke-stack` with a random name suffix, then checks the real cluster (spot nodes Ready, no external IPs, image pull through NAT, NetworkPolicy enforced, registry exists) and always destroys. Fixtures use their own local state, so `envs/dev` is never touched. The test needs your public IP in the authorised networks: it detects it, or set `MASTER_AUTHORIZED_CIDR=<ip>/32`.
+- Plan: asserts on the planned resources (spot pool 2-4, default pool removed, private nodes and no public endpoint, DNS endpoint on, Workload Identity, Dataplane V2, WIF condition, registry format). Creates nothing.
+- Live: applies `fixtures/gke-stack` with a random name suffix, then checks the real cluster (spot nodes Ready, no external IPs, image pull through NAT, NetworkPolicy enforced, registry exists) and always destroys. Fixtures use their own local state, so `envs/dev` is never touched.
 - Full stack: also installs Argo CD and the root app from `main`, waits for every Application to be Synced/Healthy, runs the pre-destroy step from section 6, destroys and checks that no PV disks are left. It doubles as the demo-day rehearsal and gives the timings above.
 
 ### Iterating without paying for a new cluster each time
@@ -152,8 +152,7 @@ V=.test-data/TerraformOptions.json
 terraform init
 terraform destroy \
   -var project_id=$PROJECT \
-  -var suffix="$(jq -r .Vars.suffix $V)" \
-  -var "master_authorized_cidrs=$(jq -c .Vars.master_authorized_cidrs $V)"
+  -var suffix="$(jq -r .Vars.suffix $V)"
 ```
 
 For `fixtures/platform`, run the pre-destroy step from section 6 first (against that cluster). Then confirm nothing is left in the console or with:
@@ -174,7 +173,7 @@ The demo takes about 8 minutes. Start getting ready an hour before, because the 
 
 ### An hour before
 
-1. **Bring the cluster up.** From a paused cluster, run `make infra-up` (about 10 minutes until every pod is Ready). From nothing, run `terraform apply` in `infra/envs/dev` (about 13 minutes). If your public IP has changed since last time, update `master_authorized_cidrs` in `terraform.tfvars` first, or Terraform cannot reach the cluster.
+1. **Bring the cluster up.** From a paused cluster, run `make infra-up` (about 10 minutes until every pod is Ready). From nothing, run `terraform apply` in `infra/envs/dev` (about 13 minutes).
 2. **Point kubectl at the cluster.**
    ```sh
    cd infra/envs/dev
@@ -292,11 +291,11 @@ Each entry gives what you will see, one command that confirms it, and the fix. F
 - Fix: nothing is broken. -1 is a marker, not a lag. The dashboard panel and the `MiniMosConsumerLagHigh` alert already filter it out with `>= 0`, so use the same filter in any new query.
 
 **`terraform plan` wants to create `helm_release.argocd` and `helm_release.root_app` again.**
-- Symptom: a plan offers "2 to add", installing Argo CD and the root app, although both are already running. `kubectl` commands also hang.
-- Confirm: `curl -s https://checkip.amazonaws.com` no longer matches `master_authorized_cidrs` in `infra/envs/dev/terraform.tfvars`. Your public IP has changed, so the control plane ignores you. The Helm provider treats "no answer from the cluster" as "not installed" instead of reporting an error.
-- Fix: do not apply that plan, because it would try to install Argo CD over the running one. Put the new IP in `terraform.tfvars`, then update only the allow-list. A plain apply would still show the bogus installs, because Terraform checks the cluster before the new allow-list exists.
+- Symptom: a plan offers "2 to add", installing Argo CD and the root app, although both are already running. `kubectl` commands may also fail.
+- Confirm: `kubectl get ns` fails too. The Helm provider treats "no answer from the cluster" as "not installed" instead of reporting an error. The usual causes are an expired `gcloud` login (`gcloud auth application-default login`), an account without `container.clusters.connect`, or a cluster whose DNS endpoint is not switched on yet (the first apply after the move from IP allow-lists).
+- Fix: do not apply that plan, because it would try to install Argo CD over the running one. Fix the login or switch the DNS endpoint on first. A plain apply would still show the bogus installs, because Terraform checks the cluster before the endpoint exists.
   ```sh
   cd infra/envs/dev
-  terraform apply -target=module.gke.google_container_cluster.this   # swaps the IP in place, about 15 seconds
+  terraform apply -target=module.gke.google_container_cluster.this   # turns the DNS endpoint on, in place
   terraform plan                                                       # the Helm releases no longer appear
   ```

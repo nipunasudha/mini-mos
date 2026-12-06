@@ -4,7 +4,7 @@ output "cluster_name" {
 
 output "get_credentials_command" {
   description = "Run this to point kubectl at the cluster."
-  value       = "gcloud container clusters get-credentials ${module.gke.cluster_name} --zone ${var.zone} --project ${var.project_id}"
+  value       = "gcloud container clusters get-credentials ${module.gke.cluster_name} --zone ${var.zone} --project ${var.project_id} --dns-endpoint"
 }
 
 output "registry_url" {

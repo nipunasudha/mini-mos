@@ -6,7 +6,7 @@ LINT_IMAGE := golangci/golangci-lint:v2.15.0
 # go run fetches the pinned version on first use; nothing to install.
 TESTSUM := go run gotest.tools/gotestsum@v1.13.0 --format testname --format-hide-empty-pkg
 
-.PHONY: compose-up compose-down test test-integration lint e2e demo traffic infra-up infra-pause infra-down check-ip
+.PHONY: compose-up compose-down test test-integration lint e2e demo traffic infra-up infra-pause infra-down
 
 compose-up:
 	docker compose up -d --build --wait --quiet-build
@@ -62,17 +62,12 @@ infra-test-live:
 # `cd infra/envs/dev && terraform destroy` (no -target) removes everything, for good.
 DEV := infra/envs/dev
 
-# A changed public IP locks you out of the control plane, and Terraform then plans to
-# reinstall Argo CD instead of saying so. Fail early with the fix instead.
-check-ip:
-	@cd infra/test && go test -count=1 -run TestMyIPIsAuthorised ./...
-
-infra-up: check-ip
+infra-up:
 	cd $(DEV) && terraform apply
 
 # Pause between demos: deletes the node pool only (~3 min); infra-up brings it back.
-infra-pause: check-ip
+infra-pause:
 	cd $(DEV) && terraform apply -var paused=true
 
-infra-down: check-ip
+infra-down:
 	cd $(DEV) && terraform destroy -target=module.network

@@ -7,11 +7,6 @@ variable "suffix" {
   type        = string
 }
 
-variable "master_authorized_cidrs" {
-  description = "CIDRs allowed to reach the API. The live test passes the runner's own IP."
-  type        = list(string)
-}
-
 variable "github_repo" {
   type    = string
   default = "nipunasudha/mini-mos"

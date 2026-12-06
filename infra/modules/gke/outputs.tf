@@ -2,13 +2,9 @@ output "cluster_name" {
   value = google_container_cluster.this.name
 }
 
-output "endpoint" {
-  value = google_container_cluster.this.endpoint
-}
-
-output "ca_certificate" {
-  description = "Base64-encoded cluster CA."
-  value       = google_container_cluster.this.master_auth[0].cluster_ca_certificate
+output "dns_endpoint" {
+  description = "Hostname of the control plane's DNS endpoint. Access is checked by IAM, not by caller IP."
+  value       = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].endpoint
 }
 
 output "location" {

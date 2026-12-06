@@ -45,11 +45,16 @@ jobs:
   # permissions gap rather than a bad change; hence continue-on-error: it never blocks a merge.
   plan:
     needs: static
-    # Skipped until the owner has run `terraform apply` once and set PLAN_SA and
-    # MASTER_AUTHORIZED_CIDRS (an empty TF_VAR is not a valid list, so init would fail).
+    # Switched off (`false &&`): the plan refreshes helm_release, and Helm keeps its release
+    # state in Secrets in the argocd namespace. PLAN_SA (roles/viewer) can reach the cluster
+    # (it has container.clusters.connect) but cannot read Secrets, and we will not grant that:
+    # it would let CI read every secret in the cluster, including the DB credentials. So the
+    # refresh would fail or wrongly plan to reinstall Argo CD. The plan stays advisory; the
+    # static job above is the real gate, and `make infra-test-plan` covers the plan tier locally.
+    # Remove `false &&` if the plan stops reading cluster Secrets.
     # Fork PRs get no OIDC token (and must not get cloud access), so they are skipped too.
     if: >-
-      vars.PLAN_SA != '' && vars.MASTER_AUTHORIZED_CIDRS != ''
+      false && vars.PLAN_SA != ''
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -61,7 +66,6 @@ jobs:
       TF_IN_AUTOMATION: 'true'
       TF_VAR_project_id: ${{ vars.GCP_PROJECT }}
       TF_VAR_github_repo: ${{ github.repository }}
-      TF_VAR_master_authorized_cidrs: ${{ vars.MASTER_AUTHORIZED_CIDRS }} # JSON list, e.g. ["1.2.3.4/32"]
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }} # required variable in envs/dev
       # For the Terratest plan fixture, which reads the project from the environment.

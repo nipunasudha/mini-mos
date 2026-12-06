@@ -42,15 +42,14 @@ module "network" {
 module "gke" {
   source = "../../../modules/gke"
 
-  project_id              = var.project_id
-  name                    = local.name
-  location                = var.zone
-  network_id              = module.network.network_id
-  subnet_id               = module.network.subnet_id
-  pods_range_name         = module.network.pods_range_name
-  services_range_name     = module.network.services_range_name
-  master_authorized_cidrs = var.master_authorized_cidrs
-  node_count              = 2
+  project_id          = var.project_id
+  name                = local.name
+  location            = var.zone
+  network_id          = module.network.network_id
+  subnet_id           = module.network.subnet_id
+  pods_range_name     = module.network.pods_range_name
+  services_range_name = module.network.services_range_name
+  node_count          = 2
 
   depends_on = [google_project_service.enabled]
 }

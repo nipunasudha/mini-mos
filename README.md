@@ -81,7 +81,7 @@ Every choice, with what was rejected, is in [docs/decisions.md](docs/decisions.m
 - **Strimzi and CloudNativePG run in the cluster.** Operators and custom resources are what a platform team works with, and they cost nothing extra. Cloud SQL is the production choice.
 - **GitOps pull, with app-of-apps and an ApplicationSet.** One root app installs the platform in sync-wave order, and the ApplicationSet turns each folder in `deploy/services/` into a running app, so a new service is one folder and one pull request.
 - **Keyless CI with Workload Identity Federation.** GitHub proves who it is with a short-lived token, so no service account key is stored anywhere, and only this repo can push images.
-- **Private, spot, zonal GKE.** Nodes have no public IPs and spot nodes are cheap, which is enough for a demo cluster that does not need to be highly available.
+- **Private, spot, zonal GKE.** Nodes have no public IPs, the control plane is reached through its DNS endpoint with a Google login instead of an IP allow-list, and spot nodes are cheap, which is enough for a demo cluster that does not need to be highly available.
 - **Terratest in tiers.** Static and plan checks are free and run in CI, while the tier that builds a real cluster runs only on a developer's machine, so CI never has apply rights.
 - **Pause instead of destroy.** Deleting only the node pool brings the daily cost to almost nothing and a restart takes about ten minutes, while a full rebuild spends about twenty minutes recreating the cluster.
 - **A shared chart with no shared Go library.** Services duplicate a few lines of helper code so each stays independent, and the chart gives them one common deployment contract.

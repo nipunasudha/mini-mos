@@ -54,7 +54,7 @@ func TestPlatformBootstrap(t *testing.T) {
 	})
 
 	test_structure.RunTestStage(t, "setup", func() {
-		opts := fixtureOptions(project, uniqueSuffix(), platformDir, []string{myCIDR(t)})
+		opts := fixtureOptions(project, uniqueSuffix(), platformDir)
 		test_structure.SaveTerraformOptions(t, platformDir, opts)
 		terraform.InitAndApplyContext(t, t.Context(), opts)
 	})

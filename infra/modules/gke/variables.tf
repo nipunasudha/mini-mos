@@ -28,11 +28,6 @@ variable "services_range_name" {
   type = string
 }
 
-variable "master_authorized_cidrs" {
-  description = "CIDRs allowed to reach the public control-plane endpoint (the operator's IP, e.g. 203.0.113.7/32)."
-  type        = list(string)
-}
-
 variable "node_count" {
   description = "Initial size of the spot pool. The autoscaler then keeps it between 2 and 4."
   type        = number

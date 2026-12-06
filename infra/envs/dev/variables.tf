@@ -19,11 +19,6 @@ variable "github_repo" {
   default     = "nipunasudha/mini-mos"
 }
 
-variable "master_authorized_cidrs" {
-  description = "CIDRs allowed to reach the cluster API, e.g. [\"203.0.113.7/32\"]. Your public IP, because Terraform itself installs Argo CD through this endpoint."
-  type        = list(string)
-}
-
 variable "state_bucket" {
   description = "The Terraform state bucket (same one passed to init). gha-tf-plan gets read access to it."
   type        = string

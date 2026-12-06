@@ -36,8 +36,7 @@ func block(t *testing.T, attrs map[string]any, name string) map[string]any {
 
 func TestGKEStackPlan(t *testing.T) {
 	project := projectID(t)
-	// TEST-NET-3 (RFC 5737): a valid CIDR that is never a real address.
-	opts := fixtureOptions(project, "plan01", gkeStackDir, []string{"203.0.113.0/24"})
+	opts := fixtureOptions(project, "plan01", gkeStackDir)
 
 	plan := terraform.InitAndPlanAndShowWithStructNoLogTempPlanFileContext(t, t.Context(), opts)
 
@@ -51,9 +50,13 @@ func TestGKEStackPlan(t *testing.T) {
 		require.EqualValues(t, 4, scale["max_node_count"])
 	})
 
-	t.Run("private nodes with restricted public endpoint", func(t *testing.T) {
-		require.Equal(t, true, block(t, cluster, "private_cluster_config")["enable_private_nodes"])
-		require.NotEmpty(t, block(t, cluster, "master_authorized_networks_config")["cidr_blocks"])
+	// Access is by IAM through the DNS endpoint; there is no public IP to allow-list.
+	t.Run("private nodes, no public endpoint, DNS endpoint open to IAM users", func(t *testing.T) {
+		private := block(t, cluster, "private_cluster_config")
+		require.Equal(t, true, private["enable_private_nodes"])
+		require.Equal(t, true, private["enable_private_endpoint"])
+		dns := block(t, block(t, cluster, "control_plane_endpoints_config"), "dns_endpoint_config")
+		require.Equal(t, true, dns["allow_external_traffic"])
 	})
 
 	t.Run("workload identity, dataplane v2, no deletion protection", func(t *testing.T) {

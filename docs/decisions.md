@@ -12,7 +12,7 @@ ADR-lite log: one row per non-obvious decision.
 | 2026-11-26 | Single broker / single PG instance | Cost; demo only | HA (talking point) |
 | 2026-11-26 | Kafka replication factor 1, `min.insync.replicas` 1 | Single broker can't do more; demo only | RF 3 / min ISR 2 (production) |
 | 2026-11-26 | Zonal Standard GKE on spot nodes | Cheap, Kafka-friendly; Autopilot pod-resource rules add friction | Autopilot |
-| 2026-11-26 | Public control plane limited to owner IP | CI uses pull-based GitOps and never needs the API | Fully private endpoint + bastion |
+| 2026-11-26 | Public control plane limited to owner IP (replaced 2026-12-07, see the last row) | CI uses pull-based GitOps and never needs the API | Fully private endpoint + bastion |
 | 2026-11-26 | No CPU limits | Avoid CFS throttling; memory limits kept | CPU limits everywhere |
 | 2026-11-26 | JSON events, no schema registry | Scope | Avro/Protobuf + registry (next step) |
 | 2026-11-26 | No shared Go library between services | Duplicating ~30 lines of config/metrics helpers keeps services independent (self-service story) | `pkg/` shared module |
@@ -67,3 +67,4 @@ ADR-lite log: one row per non-obvious decision.
 | 2026-11-28 | Teardown does not skip Terraform's separate deletes of Argo CD and the node pool | Making Terraform forget resources (`state rm`) before destroy saves ~4 min but is a hack; with pause as the daily path, full destroys are rare | `terraform state rm` in `infra-down` |
 | 2026-11-28 | Lag expression is `sum by (consumergroup) (kafka_consumergroup_lag{consumergroup="bill-scheduler"} >= 0)` in the alert and the panel | The exporter reports -1 for partitions with no committed offset yet (here the two partitions the single demo client never uses), so the plain sum read -2 at rest and fired 2 messages late | The spec's plain sum; `clamp_min` (same result, intent less obvious) |
 | 2026-11-28 | Node boot disks back to 50 GB `pd-standard` | At 20 GB, GKE left pods ~4 GB of ephemeral storage; Kafka (emptyDir) and Prometheus (no PVC) also live there, so pulling every image at once after an unpause hit the eviction threshold. pd-standard uses the HDD quota and costs ~$0.003/node-hour | 20 GB; a PVC for Prometheus (bills while paused) |
+| 2026-12-07 | Control plane reached through GKE's DNS endpoint; the public IP endpoint is off and there is no authorised-networks list | Access follows identity (Google IAM), not network location. The owner's home IP keeps changing, which locked out kubectl and Terraform's helm provider, and GitHub runner IPs are not stable enough to allow-list | IP allow-list (breaks on every IP change); Connect Gateway (extra fleet registration); self-hosted runners in the VPC (cost) |

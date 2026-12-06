@@ -93,7 +93,7 @@ func kubeconfigFor(t *testing.T, project string, opts *terraform.Options) *k8s.K
 	kubeconfig := filepath.Join(t.TempDir(), "kubeconfig")
 	shell.RunCommandContext(t, ctx, &shell.Command{
 		Command: "gcloud",
-		Args:    []string{"container", "clusters", "get-credentials", cluster, "--zone", zone, "--project", project},
+		Args:    []string{"container", "clusters", "get-credentials", cluster, "--zone", zone, "--project", project, "--dns-endpoint"},
 		Env:     map[string]string{"KUBECONFIG": kubeconfig},
 	})
 	return k8s.NewKubectlOptions("", kubeconfig, "default")
@@ -110,7 +110,7 @@ func TestGKEStackProvisioning(t *testing.T) {
 	})
 
 	test_structure.RunTestStage(t, "setup", func() {
-		opts := fixtureOptions(project, uniqueSuffix(), gkeStackDir, []string{myCIDR(t)})
+		opts := fixtureOptions(project, uniqueSuffix(), gkeStackDir)
 		// Saved before apply, so teardown can find the suffix even if apply fails halfway.
 		test_structure.SaveTerraformOptions(t, gkeStackDir, opts)
 		terraform.InitAndApplyContext(t, t.Context(), opts)

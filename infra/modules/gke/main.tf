@@ -55,24 +55,25 @@ resource "google_container_cluster" "this" {
     services_secondary_range_name = var.services_range_name
   }
 
-  # Nodes get only private IPs. The control-plane endpoint stays public so the
-  # operator (and Terraform's helm provider) can reach it, but only from the
-  # authorised CIDRs below. CI never talks to the cluster.
+  # Nodes get only private IPs, and there is no public IP endpoint at all. People
+  # and Terraform reach the control plane through the DNS endpoint instead: Google
+  # checks their IAM identity, not their IP, so a changing home IP or a GitHub
+  # runner cannot lock anyone out. Nodes keep using the internal IP endpoint.
   private_cluster_config {
     enable_private_nodes    = true
-    enable_private_endpoint = false
+    enable_private_endpoint = true
     master_ipv4_cidr_block  = var.master_ipv4_cidr_block
   }
 
-  master_authorized_networks_config {
-    dynamic "cidr_blocks" {
-      for_each = var.master_authorized_cidrs
-      content {
-        cidr_block   = cidr_blocks.value
-        display_name = "authorised-${cidr_blocks.key}"
-      }
+  control_plane_endpoints_config {
+    dns_endpoint_config {
+      allow_external_traffic = true
     }
   }
+
+  # Empty on purpose: no IP allow-list. Only the internal endpoint takes IP traffic,
+  # from inside the VPC. Leaving the block out would keep whatever list GCP already has.
+  master_authorized_networks_config {}
 }
 
 resource "google_container_node_pool" "spot" {

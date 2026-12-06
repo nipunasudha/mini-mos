@@ -5,13 +5,14 @@
 
 data "google_client_config" "default" {}
 
-# Credentials come from the cluster we just created plus a short-lived token for
-# whoever runs Terraform, so no kubeconfig is needed.
+# The cluster's DNS endpoint plus a short-lived token for whoever runs Terraform,
+# so no kubeconfig and no IP allow-list are needed. Google checks the token's IAM
+# identity. The endpoint has a publicly trusted certificate, so there is no
+# cluster_ca_certificate to set.
 provider "helm" {
   kubernetes = {
-    host                   = "https://${module.gke.endpoint}"
-    token                  = data.google_client_config.default.access_token
-    cluster_ca_certificate = base64decode(module.gke.ca_certificate)
+    host  = "https://${module.gke.dns_endpoint}"
+    token = data.google_client_config.default.access_token
   }
 }
 
