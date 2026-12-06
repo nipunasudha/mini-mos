@@ -35,8 +35,8 @@ func (r *Relay) Run(ctx context.Context) {
 			// Not fatal: the rows stay unpublished and the next tick retries.
 			slog.Error("outbox relay tick failed", "err", err)
 		}
-		r.refreshPending(tickCtx)
 		cancel()
+		r.refreshPending(ctx)
 	}
 }
 
@@ -99,7 +99,12 @@ func (r *Relay) tick(ctx context.Context) error {
 	return nil
 }
 
-func (r *Relay) refreshPending(ctx context.Context) {
+// refreshPending gets its own deadline. Sharing the tick's would break it exactly
+// when it matters: with Kafka down, the produce uses up the whole tick deadline and
+// the count would fail, leaving the gauge stuck at its last value.
+func (r *Relay) refreshPending(parent context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 2*time.Second)
+	defer cancel()
 	var n int64
 	if err := r.Pool.QueryRow(ctx, `SELECT count(*) FROM outbox WHERE published_at IS NULL`).Scan(&n); err != nil {
 		slog.Error("outbox pending count failed", "err", err)
