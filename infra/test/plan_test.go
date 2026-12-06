@@ -71,4 +71,10 @@ func TestGKEStackPlan(t *testing.T) {
 		repo := planned(t, plan, "module.registry.google_artifact_registry_repository.this")
 		require.Equal(t, "DOCKER", repo["format"])
 	})
+
+	t.Run("nodes use 50 GB standard disks", func(t *testing.T) {
+		cfg := block(t, pool, "node_config")
+		require.Equal(t, "pd-standard", cfg["disk_type"])
+		require.EqualValues(t, 50, cfg["disk_size_gb"])
+	})
 }
