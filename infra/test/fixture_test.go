@@ -3,9 +3,6 @@
 package test
 
 import (
-	"context"
-	"io"
-	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -63,12 +60,5 @@ func myCIDR(t *testing.T) string {
 	if v := os.Getenv("MASTER_AUTHORIZED_CIDR"); v != "" {
 		return v
 	}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://checkip.amazonaws.com", nil)
-	require.NoError(t, err)
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err, "could not detect public IP; set MASTER_AUTHORIZED_CIDR=<ip>/32")
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	return strings.TrimSpace(string(body)) + "/32"
+	return publicIP(t) + "/32"
 }
