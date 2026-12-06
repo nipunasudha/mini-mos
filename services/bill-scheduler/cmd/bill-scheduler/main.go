@@ -25,6 +25,7 @@ func main() {
 }
 
 func run() error {
+	slog.Info("starting bill-scheduler")
 	cfg, err := config.Load()
 	if err != nil {
 		return err
