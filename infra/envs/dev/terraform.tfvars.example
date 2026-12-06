@@ -1,6 +1,5 @@
 # Copy to terraform.tfvars (git-ignored) and fill in.
-project_id   = "my-gcp-project"
-state_bucket = "my-gcp-project-mini-mos-tfstate"
+project_id = "my-gcp-project"
 
 # Defaults, shown for reference:
 # region      = "us-east1"

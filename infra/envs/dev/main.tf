@@ -50,10 +50,9 @@ module "gke" {
 module "registry" {
   source = "../../modules/registry"
 
-  project_id   = var.project_id
-  region       = var.region
-  github_repo  = var.github_repo
-  state_bucket = var.state_bucket
+  project_id  = var.project_id
+  region      = var.region
+  github_repo = var.github_repo
 
   depends_on = [google_project_service.enabled]
 }

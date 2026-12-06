@@ -16,9 +16,3 @@ variable "name_suffix" {
   type        = string
   default     = ""
 }
-
-variable "state_bucket" {
-  description = "Terraform state bucket that gha-tf-plan may read. Empty skips that grant (used by test fixtures)."
-  type        = string
-  default     = ""
-}

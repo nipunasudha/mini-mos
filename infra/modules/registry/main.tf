@@ -69,20 +69,12 @@ resource "google_service_account" "plan" {
   display_name = "GitHub Actions terraform plan"
 }
 
-# Plan has to read every resource to diff it against state.
+# Read-only: enough to run `terraform plan` on the Terratest fixture, which has its own
+# local state. It has no access to the real environment's state bucket.
 resource "google_project_iam_member" "plan_viewer" {
   project = var.project_id
   role    = "roles/viewer"
   member  = "serviceAccount:${google_service_account.plan.email}"
-}
-
-# ...and to read the state. Skipped when no bucket is given (test fixtures).
-resource "google_storage_bucket_iam_member" "plan_state_reader" {
-  count = var.state_bucket == "" ? 0 : 1
-
-  bucket = var.state_bucket
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:${google_service_account.plan.email}"
 }
 
 resource "google_service_account_iam_member" "plan_wif" {

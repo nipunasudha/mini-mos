@@ -26,7 +26,7 @@ Then configure `envs/dev`:
 
 ```sh
 cd infra/envs/dev
-cp terraform.tfvars.example terraform.tfvars   # git-ignored; set project_id and state_bucket
+cp terraform.tfvars.example terraform.tfvars   # git-ignored; set project_id
 terraform init -backend-config="bucket=$BUCKET"
 ```
 
