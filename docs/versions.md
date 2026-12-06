@@ -28,6 +28,6 @@ Current stable at build time. Update this file whenever a pin changes.
 | kube-prometheus-stack | 94.1.0 | `deploy/platform/kube-prometheus-stack.yaml` |
 | terratest / testify | v1.0.1 / v1.12.1 | `infra/test/go.mod` |
 | Helm (CLI) | v4.3.2 | CI `azure/setup-helm` |
-| yq | v4.54.3 (sha256-pinned in CI) | `.github/workflows/services.yml` |
+| yq | v4.54.3 (preinstalled on the ubuntu-24.04 runner image) | `.github/workflows/services.yml` |
 | Trivy | v0.76.2 | `.github/workflows/services.yml` |
 | GitHub Actions | checkout v7.0.1, setup-go v7.1.0, golangci-lint-action v9.3.0, trivy-action v0.36.0, auth v3.0.0, setup-helm v5.1.0, setup-terraform v4.0.1, github-script v9.0.0, upload-artifact v7.0.2 (all SHA-pinned) | `.github/workflows/*.yml` |

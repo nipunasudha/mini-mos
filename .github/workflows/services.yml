@@ -228,20 +228,13 @@ jobs:
     env:
       SERVICES: ${{ needs.detect.outputs.services }} # JSON list; same list build used
       SHA: ${{ github.sha }}
-      YQ_VERSION: v4.54.3
-      # sha256 of yq_linux_amd64 for the version above, so the download is verified.
-      YQ_SHA256: 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
     steps:
       # Check out the branch tip, not github.sha: other promotes may already have landed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           # Default persist-credentials is kept: the push below needs the GITHUB_TOKEN.
-      - name: Install yq
-        run: |
-          curl -sfL -o yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
-          echo "${YQ_SHA256}  yq" | sha256sum -c -
-          sudo install -m 0755 yq /usr/local/bin/yq
+      # yq comes preinstalled on GitHub's Ubuntu runners (4.54.3 on ubuntu-24.04).
       - name: Commit image tags
         run: |
           set -euo pipefail
