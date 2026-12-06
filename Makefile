@@ -9,7 +9,7 @@ TESTSUM := go run gotest.tools/gotestsum@v1.13.0 --format testname --format-hide
 .PHONY: compose-up compose-down test test-integration lint e2e demo traffic infra-up infra-pause infra-down
 
 compose-up:
-	docker compose up -d --build --wait
+	docker compose up -d --build --wait --quiet-build
 
 compose-down:
 	docker compose down -v
@@ -32,8 +32,8 @@ lint:
 # healthcheck), so poll /readyz from the host before starting the tests.
 # -count=1: never serve a cached result; the point is to hit the live stack.
 e2e: compose-up
-	curl -sf --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://localhost:8080/readyz > /dev/null
-	cd tests/e2e && BASE_URL=http://localhost:8080 REDELIVER_CMD="$(CURDIR)/scripts/redeliver.sh compose" go test -tags e2e -count=1 -v ./...
+	@curl -sf --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://localhost:8080/readyz > /dev/null
+	@cd tests/e2e && BASE_URL=http://localhost:8080 REDELIVER_CMD="$(CURDIR)/scripts/redeliver.sh compose" $(TESTSUM) -- -tags e2e -count=1 ./...
 
 demo:
 	scripts/demo.sh
