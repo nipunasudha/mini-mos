@@ -2,6 +2,9 @@
 SERVICES := $(notdir $(wildcard services/*))
 # Pinned: lint results should not change because a new linter release came out.
 LINT_IMAGE := golangci/golangci-lint:v2.15.0
+# One line per test and a total per service (go test alone reports per package).
+# go run fetches the pinned version on first use; nothing to install.
+TESTSUM := go run gotest.tools/gotestsum@v1.13.0 --format testname --format-hide-empty-pkg
 
 .PHONY: compose-up compose-down test test-integration lint e2e demo traffic infra-up infra-pause infra-down
 
@@ -12,11 +15,11 @@ compose-down:
 	docker compose down -v
 
 test:
-	@for s in $(SERVICES); do (cd services/$$s && go test -race ./...) || exit 1; done
+	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race ./...) || exit 1; done
 
 # Needs Docker: testcontainers starts a throwaway Postgres.
 test-integration:
-	@for s in $(SERVICES); do (cd services/$$s && go test -race -tags integration ./...) || exit 1; done
+	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race -tags integration ./...) || exit 1; done
 
 # Each service is its own Go module, so golangci-lint must run inside each directory.
 lint:
