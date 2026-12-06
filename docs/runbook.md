@@ -290,3 +290,13 @@ Each entry gives what you will see, one command that confirms it, and the fix. F
 - Symptom: a lag query returns -1 for some partitions, or a sum below zero.
 - Confirm: in Prometheus, run `kafka_consumergroup_lag{consumergroup="bill-scheduler"}`. Partitions that have never had a committed offset report -1.
 - Fix: nothing is broken. -1 is a marker, not a lag. The dashboard panel and the `MiniMosConsumerLagHigh` alert already filter it out with `>= 0`, so use the same filter in any new query.
+
+**`terraform plan` wants to create `helm_release.argocd` and `helm_release.root_app` again.**
+- Symptom: a plan offers "2 to add", installing Argo CD and the root app, although both are already running. `kubectl` commands also hang.
+- Confirm: `curl -s https://checkip.amazonaws.com` no longer matches `master_authorized_cidrs` in `infra/envs/dev/terraform.tfvars`. Your public IP has changed, so the control plane ignores you. The Helm provider treats "no answer from the cluster" as "not installed" instead of reporting an error.
+- Fix: do not apply that plan, because it would try to install Argo CD over the running one. Put the new IP in `terraform.tfvars`, then update only the allow-list. A plain apply would still show the bogus installs, because Terraform checks the cluster before the new allow-list exists.
+  ```sh
+  cd infra/envs/dev
+  terraform apply -target=module.gke.google_container_cluster.this   # swaps the IP in place, about 15 seconds
+  terraform plan                                                       # the Helm releases no longer appear
+  ```
