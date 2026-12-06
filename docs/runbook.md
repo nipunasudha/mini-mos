@@ -58,7 +58,7 @@ gh variable set GCP_PROJECT  --repo $R --body "$PROJECT"
 gh variable set GCP_REGION   --repo $R --body "$REGION"
 ```
 
-These values change only if the registry module is destroyed and recreated. `PLAN_SA` can read state but not write it, so a CI `terraform plan` must use `-lock=false`.
+These values change only if the registry module is destroyed and recreated. CI uses `PLAN_SA` only for the Terratest plan tier, which plans a throwaway copy of the stack; it never plans or reads the real environment.
 
 ## 4. Argo CD UI
 

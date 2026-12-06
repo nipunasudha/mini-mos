@@ -39,37 +39,23 @@ jobs:
         working-directory: infra/test
         run: go test -v -timeout 10m ./...
 
-  # Advisory: a real `terraform plan` of envs/dev plus the Terratest plan tier, with the
-  # result posted on the PR. It uses the read-only plan service account (PLAN_SA) over WIF.
-  # That SA may be unable to read some IAM policies during refresh, so a failure here can be a
-  # permissions gap rather than a bad change; hence continue-on-error: it never blocks a merge.
-  plan:
+  # Terratest plan tier: plans a throwaway copy of the stack (the gke-stack fixture, local
+  # state, random names) and asserts on the planned values, e.g. spot pool 2-4, private nodes,
+  # DNS endpoint, WIF limited to this repo. It never touches the real cluster or its state, so
+  # the read-only PLAN_SA (roles/viewer) is enough. There is deliberately no `terraform plan` of
+  # envs/dev here: refreshing its Argo CD helm releases means reading cluster Secrets, and CI
+  # must not be able to read Secrets (that would include the DB credentials).
+  terratest-plan:
     needs: static
-    # Switched off (`false &&`): the plan refreshes helm_release, and Helm keeps its release
-    # state in Secrets in the argocd namespace. PLAN_SA (roles/viewer) can reach the cluster
-    # (it has container.clusters.connect) but cannot read Secrets, and we will not grant that:
-    # it would let CI read every secret in the cluster, including the DB credentials. So the
-    # refresh would fail or wrongly plan to reinstall Argo CD. The plan stays advisory; the
-    # static job above is the real gate, and `make infra-test-plan` covers the plan tier locally.
-    # Remove `false &&` if the plan stops reading cluster Secrets.
-    # Fork PRs get no OIDC token (and must not get cloud access), so they are skipped too.
-    if: >-
-      false && vars.PLAN_SA != ''
-      && github.event.pull_request.head.repo.full_name == github.repository
+    # Skipped until `terraform apply` has created PLAN_SA. Fork PRs get no OIDC token (and must
+    # not get cloud access), so they are skipped too.
+    if: vars.PLAN_SA != '' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    continue-on-error: true
     permissions:
       contents: read
       id-token: write # WIF: exchange the GitHub OIDC token for PLAN_SA credentials
-      pull-requests: write # to post the plan comment
     env:
-      TF_IN_AUTOMATION: 'true'
-      TF_VAR_project_id: ${{ vars.GCP_PROJECT }}
-      TF_VAR_github_repo: ${{ github.repository }}
-      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }} # required variable in envs/dev
-      # For the Terratest plan fixture, which reads the project from the environment.
-      GOOGLE_PROJECT: ${{ vars.GCP_PROJECT }}
+      GOOGLE_PROJECT: ${{ vars.GCP_PROJECT }} # the fixture reads its project from here
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,52 +72,6 @@ jobs:
         with:
           go-version-file: infra/test/go.mod
           cache-dependency-path: infra/test/go.sum
-
-      - name: terraform init
-        working-directory: infra/envs/dev
-        run: terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET"
-
-      - name: terraform plan
-        id: plan
-        working-directory: infra/envs/dev
-        run: |
-          set -o pipefail # keep terraform's exit code through the tee
-          terraform plan -no-color -input=false | tee "$RUNNER_TEMP/plan.txt"
-
-      # Free tier: plans the gke-stack fixture and asserts on the planned resources.
       - name: Terratest plan tier
         working-directory: infra/test
         run: go test -v -timeout 15m -tags plan -run TestGKEStackPlan ./...
-
-      # Runs even when the plan failed, so the PR shows why. Keep only the headline lines
-      # (resource changes, the "Plan:" total, errors); GitHub comments cap at 65536 chars.
-      - name: Summarise plan
-        if: ${{ !cancelled() && steps.plan.conclusion != 'skipped' }}
-        run: |
-          out=$RUNNER_TEMP/plan.txt
-          { grep -E '^(Plan:|No changes|Error:)|^  # ' "$out" || tail -n 30 "$out"; } | head -n 80 > "$RUNNER_TEMP/summary.txt" || true
-          [ -s "$RUNNER_TEMP/summary.txt" ] || echo "plan produced no output (see the job log)" > "$RUNNER_TEMP/summary.txt"
-
-      - name: Comment on the PR
-        if: ${{ !cancelled() && steps.plan.conclusion != 'skipped' }}
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          PLAN_OUTCOME: ${{ steps.plan.outcome }}
-        with:
-          script: |
-            const fs = require('fs');
-            const marker = '<!-- infra-plan -->';
-            const summary = fs.readFileSync(`${process.env.RUNNER_TEMP}/summary.txt`, 'utf8');
-            const body = `${marker}\n### terraform plan (envs/dev): ${process.env.PLAN_OUTCOME}\n` +
-              '```\n' + summary + '\n```\n' +
-              `Advisory only. [Full log](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
-            const { owner, repo } = context.repo;
-            const issue_number = context.issue.number;
-            // Update our previous comment instead of adding one per push.
-            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-            const prev = comments.find(c => c.body && c.body.startsWith(marker));
-            if (prev) {
-              await github.rest.issues.updateComment({ owner, repo, comment_id: prev.id, body });
-            } else {
-              await github.rest.issues.createComment({ owner, repo, issue_number, body });
-            }
