@@ -42,36 +42,13 @@ jobs:
           persist-credentials: false
       - id: matrix
         env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
+          # PR: diff against the base branch. Push: against the commit before the push.
+          # Dispatch: neither exists, so it is empty and detect.sh builds everything.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        # Two lines on purpose: a failure inside `echo "$(...)"` would be swallowed.
         run: |
-          set -euo pipefail
-
-          # Every directory that has a Dockerfile is a service.
-          all=$(find services -mindepth 2 -maxdepth 2 -name Dockerfile -printf '%h\n' | sed 's|^services/||' | sort)
-
-          case "$EVENT" in
-            pull_request) base=$PR_BASE ;;
-            push)         base=$PUSH_BEFORE ;;
-            *)            base= ;; # workflow_dispatch: build everything
-          esac
-
-          # Build everything when there is no usable base: dispatch, a new branch (all-zero
-          # `before`), or a force-push whose old commit is gone.
-          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] \
-             || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            selected=$all
-          else
-            # Changed top-level dirs under services/, intersected with dirs that still have a
-            # Dockerfile (so a deleted service is not built). comm needs both lists sorted.
-            changed=$(git diff --name-only "$base" HEAD -- services | cut -d/ -f2 | sort -u)
-            selected=$(comm -12 <(echo "$changed") <(echo "$all"))
-          fi
-
-          # Names -> JSON array; an empty list becomes [], which makes build skip.
-          json=$(printf '%s' "$selected" | jq -Rsc 'split("\n") | map(select(length > 0))')
-          echo "services=$json" | tee -a "$GITHUB_OUTPUT"
+          services=$(.github/scripts/detect.sh "$BASE")
+          echo "services=$services" | tee -a "$GITHUB_OUTPUT"
 
   build:
     needs: detect
