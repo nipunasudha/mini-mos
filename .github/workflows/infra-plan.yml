@@ -45,9 +45,12 @@ jobs:
   # permissions gap rather than a bad change; hence continue-on-error: it never blocks a merge.
   plan:
     needs: static
-    # Skipped until the owner has run `terraform apply` once and set PLAN_SA. Fork PRs get no
-    # OIDC token (and must not get cloud access), so they are skipped too.
-    if: vars.PLAN_SA != '' && github.event.pull_request.head.repo.full_name == github.repository
+    # Skipped until the owner has run `terraform apply` once and set PLAN_SA and
+    # MASTER_AUTHORIZED_CIDRS (an empty TF_VAR is not a valid list, so init would fail).
+    # Fork PRs get no OIDC token (and must not get cloud access), so they are skipped too.
+    if: >-
+      vars.PLAN_SA != '' && vars.MASTER_AUTHORIZED_CIDRS != ''
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
@@ -60,6 +63,7 @@ jobs:
       TF_VAR_github_repo: ${{ github.repository }}
       TF_VAR_master_authorized_cidrs: ${{ vars.MASTER_AUTHORIZED_CIDRS }} # JSON list, e.g. ["1.2.3.4/32"]
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }} # required variable in envs/dev
       # For the Terratest plan fixture, which reads the project from the environment.
       GOOGLE_PROJECT: ${{ vars.GCP_PROJECT }}
     steps:
