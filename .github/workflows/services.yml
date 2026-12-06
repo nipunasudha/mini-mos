@@ -234,29 +234,12 @@ jobs:
         with:
           ref: main
           # Default persist-credentials is kept: the push below needs the GITHUB_TOKEN.
+      # The loop lives in .github/scripts/promote.sh, so it can be read and tried on its own.
       # yq comes preinstalled on GitHub's Ubuntu runners (4.54.3 on ubuntu-24.04).
       - name: Commit image tags
         run: |
-          set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-
-          # pull --rebase first, so a push that landed since checkout is not a conflict;
-          # if another promote still wins the race, try once more.
-          push() { git pull --rebase origin main && git push origin HEAD:main; }
-
-          for svc in $(jq -r '.[]' <<<"$SERVICES"); do
-            file=deploy/services/$svc/values.yaml
-            yq -i ".image.tag = \"$SHA\"" "$file" # fails loudly if the service has no values file
-            if git diff --quiet -- "$file"; then
-              echo "$svc already at $SHA"
-              continue
-            fi
-            git add "$file"
-            git commit -m "chore(deploy): $svc → ${SHA:0:7}"
-          done
-
-          # Nothing committed (e.g. a re-run): nothing to push.
-          if [ "$(git rev-list --count origin/main..HEAD)" -gt 0 ]; then
-            push || push
-          fi
+          # SERVICES is a JSON list; word-splitting jq's output gives one argument per service.
+          # shellcheck disable=SC2046
+          .github/scripts/promote.sh "$SHA" $(jq -r '.[]' <<<"$SERVICES")
