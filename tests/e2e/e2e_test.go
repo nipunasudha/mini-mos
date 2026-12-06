@@ -29,6 +29,7 @@ func TestE2E(t *testing.T) {
 			{"TestIdempotencyKeyReuseWithDifferentBodyIsRejected", testIdempotencyKeyReuseWithDifferentBodyIsRejected},
 			{"TestShortfallThenPaidAfterSecondDeposit", testShortfallThenPaidAfterSecondDeposit},
 			{"TestLedgerBalances", testLedgerBalances},
+			{"TestUnknownClientIsRejected", testUnknownClientIsRejected},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -180,5 +181,13 @@ func testRedeliveryPaysOnce(t *testing.T) {
 		if after := takeSnapshot(t, cl); !reflect.DeepEqual(before[cl.id], after) {
 			t.Errorf("client %s changed after redelivery:\n before: %+v\n after:  %+v", cl.id, before[cl.id], after)
 		}
+	}
+}
+
+func testUnknownClientIsRejected(t *testing.T) {
+	status, _, body := call(t, "POST", "/v1/clients/no-such-client/deposits", "k-"+randHex(t),
+		map[string]any{"amount_cents": 100, "source": "test"})
+	if status != 404 {
+		t.Fatalf("want 404, got %d: %s", status, body)
 	}
 }
