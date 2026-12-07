@@ -90,7 +90,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.ListenAndServe() }()
-	slog.Info("ledger-api listening", "port", cfg.Port, "admin_api", cfg.AdminAPIEnabled)
+	slog.Info("ledger-api listening", "port", cfg.Port, "admin_api", cfg.AdminAPIEnabled, "outbox_poll", cfg.OutboxPollInterval)
 
 	select {
 	case err := <-serveErr: // could not start (e.g. port in use)
