@@ -2,7 +2,7 @@
 name: ledger-api
 image:
   repository: us-east1-docker.pkg.dev/project-819c8f08-cfa4-43ca-82a/mini-mos/ledger-api
-  tag: "932449f4a7ec19e2fbdbda46947a32ac4f2ca353"
+  tag: "8453b8d2ccf06733a2cb4f33a3291271e1e10c49"
 replicas: 2
 args: ["serve"]
 initMigrate:
