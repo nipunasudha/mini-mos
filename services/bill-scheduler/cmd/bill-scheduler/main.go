@@ -25,12 +25,14 @@ func main() {
 }
 
 func run() error {
-	slog.Info("starting bill-scheduler")
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
+	// JSON logging first, so every line (even the first) reaches Cloud Logging as structured
+	// fields with the right severity, not as plain text on stderr marked ERROR.
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
+	slog.Info("starting bill-scheduler")
 
 	m := metrics.New()
 	c, err := consumer.New(cfg, m)
