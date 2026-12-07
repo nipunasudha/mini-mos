@@ -79,6 +79,16 @@ data:
           "targets": [
             {"refId": "A", "legendFormat": "pending", "expr": "sum(ledger_outbox_pending)"}
           ]
+        },
+        {
+          "title": "Events published per second",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "published", "expr": "sum(rate(ledger_outbox_published_total[1m]))"}
+          ]
         }
       ]
     }
