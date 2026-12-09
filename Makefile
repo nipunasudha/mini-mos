@@ -6,7 +6,7 @@ LINT_IMAGE := golangci/golangci-lint:v2.15.0
 # go run fetches the pinned version on first use; nothing to install.
 TESTSUM := go run gotest.tools/gotestsum@v1.13.0 --format testname --format-hide-empty-pkg
 
-.PHONY: compose-up compose-down test test-integration lint e2e demo traffic infra-up infra-pause infra-down
+.PHONY: compose-up compose-down test test-integration test-alerts lint e2e demo traffic infra-up infra-pause infra-down
 
 compose-up:
 	docker compose up -d --build --wait --quiet-build
@@ -20,6 +20,16 @@ test:
 # Needs Docker: testcontainers starts a throwaway Postgres.
 test-integration:
 	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race -tags integration ./...) || exit 1; done
+
+# Alert rules have unit tests (promtool). promtool reads a plain rule file, not the
+# PrometheusRule wrapper Argo CD deploys, so the rules are extracted next to the tests first
+# (git-ignored). Every *.test.yaml in the folder runs, so a new test needs no edit here.
+ALERTS := deploy/platform/mos-observability
+PROMTOOL := docker run --rm -v "$(CURDIR)/$(ALERTS)/tests:/w" -w /w --entrypoint promtool prom/prometheus:v3.16.0
+
+test-alerts:
+	@yq e '.spec' $(ALERTS)/prometheusrule.yaml > $(ALERTS)/tests/rules.yaml
+	@$(PROMTOOL) test rules $(notdir $(wildcard $(ALERTS)/tests/*.test.yaml))
 
 # Each service is its own Go module, so golangci-lint must run inside each directory.
 lint:

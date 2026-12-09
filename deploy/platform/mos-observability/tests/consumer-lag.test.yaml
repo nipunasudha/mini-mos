@@ -1,8 +1,5 @@
-# promtool unit test for MiniMosConsumerLagHigh. Not a Kubernetes object: the Application
-# excludes tests/* so Argo never applies it. promtool wants a plain rule file, not a
-# PrometheusRule, so extract the group next to a copy of this test and run it there:
-#   d=$(mktemp -d); yq e '.spec' prometheusrule.yaml > $d/rules.yaml
-#   cp tests/consumer-lag.test.yaml $d/; promtool test rules $d/consumer-lag.test.yaml
+# promtool unit test for MiniMosConsumerLagHigh. Run with `make test-alerts`.
+# Not a Kubernetes object: the Application excludes tests/* so Argo never applies it.
 rule_files:
   - rules.yaml   # relative to this file
 evaluation_interval: 15s
