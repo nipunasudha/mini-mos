@@ -3,7 +3,7 @@
 name: notifier
 image:
   repository: us-east1-docker.pkg.dev/project-819c8f08-cfa4-43ca-82a/mini-mos/notifier
-  tag: "87001b19f86eeab7b0d2a0abba66a985123793e3"
+  tag: "a51a8db4147911c884c1b5e0eb219f1d6465488a"
 replicas: 1
 env:
   KAFKA_BROKERS: mos-kafka-kafka-bootstrap.mos.svc:9092
