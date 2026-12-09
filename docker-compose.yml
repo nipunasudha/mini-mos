@@ -105,6 +105,9 @@ services:
   bill-scheduler:
     build: services/bill-scheduler
     image: mini-mos/bill-scheduler:local
+    # It exits on purpose if Kafka fetches keep failing (stale client); come back like on k8s.
+    # unless-stopped still respects `docker compose stop` (scripts/redeliver.sh uses it).
+    restart: unless-stopped
     environment:
       KAFKA_BROKERS: kafka:9092
       KAFKA_GROUP: bill-scheduler

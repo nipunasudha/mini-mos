@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -72,6 +73,7 @@ func run() error {
 	httpErr := make(chan error, 1)
 	go func() { httpErr <- srv.ListenAndServe() }()
 
+	var failing stuck
 	for ctx.Err() == nil {
 		select {
 		case err := <-httpErr:
@@ -79,7 +81,22 @@ func run() error {
 		default:
 		}
 		// Returns early (with no records) when ctx is cancelled.
-		client.PollFetches(ctx).EachRecord(func(r *kgo.Record) {
+		fetches := client.PollFetches(ctx)
+		if ctx.Err() != nil {
+			break
+		}
+		fetches.EachError(func(t string, p int32, err error) {
+			slog.Error("fetch failed", "topic", t, "partition", p, "error", err)
+		})
+		if d := failing.update(fetches.Err0() != nil, time.Now()); d > stuckAfter {
+			return fmt.Errorf("every kafka fetch has failed for %s, exiting so a fresh client starts: %w",
+				d.Round(time.Second), fetches.Err0())
+		}
+		if fetches.Err0() != nil && fetches.NumRecords() == 0 {
+			time.Sleep(time.Second) // don't spin on an error that repeats at once
+			continue
+		}
+		fetches.EachRecord(func(r *kgo.Record) {
 			n.handle(r.Value)
 			// Commit after handling, so a crash replays at most one record.
 			if err := client.CommitRecords(context.WithoutCancel(ctx), r); err != nil {
