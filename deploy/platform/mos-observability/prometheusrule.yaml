@@ -22,3 +22,14 @@ spec:
           annotations:
             summary: "Consumer group {{ $labels.consumergroup }} is falling behind"
             description: "{{ $labels.consumergroup }} has {{ $value }} unprocessed messages (threshold 20) for over a minute. Is bill-scheduler running?"
+        - alert: MiniMosOutboxStuck
+          expr: sum(ledger_outbox_pending) > 0
+          # A few pending rows for a second are normal; five minutes means the relay is stuck
+          # (usually Kafka is down): money is recorded but bill-scheduler never hears about it.
+          # Unit-tested in tests/outbox-stuck.test.yaml.
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Deposits recorded but not yet sent to Kafka"
+            description: "{{ $value }} deposits recorded but not yet sent to Kafka for 5 minutes. Is Kafka up?"

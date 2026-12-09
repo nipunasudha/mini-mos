@@ -1,0 +1,27 @@
+rule_files:
+  - rules.yaml   # relative to this file
+evaluation_interval: 15s
+tests:
+  - name: 3 rows for 10m fires
+    interval: 15s
+    input_series:
+      - series: 'ledger_outbox_pending'
+        values: '3x40'   # 3 rows for 10m (40 samples of 15s)
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MiniMosOutboxStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Deposits recorded but not yet sent to Kafka"
+              description: "3 deposits recorded but not yet sent to Kafka for 5 minutes. Is Kafka up?"
+  - name: lag 25 for only 30s does not fire (still pending, `for` is 1m)
+    interval: 15s
+    input_series:
+      - series: 'kafka_consumergroup_lag{consumergroup="bill-scheduler", topic="deposits.allocated", partition="0"}'
+        values: '3x8 0x32' # stuck for 2 minutes, then drained
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MiniMosOutboxStuck
+        exp_alerts: []
