@@ -1,0 +1,23 @@
+name: alerts
+
+# Unit-tests the Prometheus alert rules (promtool) whenever they or their tests change.
+# A broken alert otherwise only shows up when it fails to fire for real.
+on:
+  pull_request:
+    paths: ['deploy/platform/mos-observability/**', '.github/workflows/alerts.yml']
+  push:
+    branches: [main]
+    paths: ['deploy/platform/mos-observability/**', '.github/workflows/alerts.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Same command as on a laptop. yq and Docker come preinstalled on the runner.
+      - run: make test-alerts
