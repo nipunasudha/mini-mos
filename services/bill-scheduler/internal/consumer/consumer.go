@@ -74,6 +74,7 @@ func (c *Consumer) Ready() bool { return c.ready.Load() }
 // handled nor parked in the DLQ; the offset stays uncommitted, so the
 // record is redelivered after a restart.
 func (c *Consumer) Run(ctx context.Context) error {
+	var failing stuck
 	for ctx.Err() == nil {
 		fetches := c.client.PollRecords(ctx, 1)
 		if ctx.Err() != nil {
@@ -85,6 +86,10 @@ func (c *Consumer) Run(ctx context.Context) error {
 		fetches.EachError(func(t string, p int32, err error) {
 			slog.Error("fetch failed", "topic", t, "partition", p, "error", err)
 		})
+		if d := failing.update(fetches.Err0() != nil, time.Now()); d > stuckAfter {
+			return fmt.Errorf("every kafka fetch has failed for %s, exiting so a fresh client starts: %w",
+				d.Round(time.Second), fetches.Err0())
+		}
 		if fetches.NumRecords() == 0 {
 			// Don't spin on a persistent fetch error.
 			if fetches.Err0() != nil {
