@@ -50,7 +50,7 @@ flowchart LR
 
 ## Screenshots
 
-The Grafana dashboard while deposits flow and bills are paid:
+The Grafana dashboard under steady deposits. `bill-scheduler` was stopped for two and a half minutes, so consumer lag climbed past the alert line at 20, then drained as soon as it restarted:
 
 ![Grafana dashboard for mini-MOS](docs/img/grafana.png)
 
