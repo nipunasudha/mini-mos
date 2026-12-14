@@ -9,7 +9,7 @@ ADR-lite log: one row per non-obvious decision.
 | 2026-11-26 | Idempotency key **and** `UNIQUE(bill_id)` | Defence in depth: the API contract plus a DB invariant | Key only |
 | 2026-11-26 | Don't store `insufficient_funds` responses | A retry must succeed once money arrives | Store every response |
 | 2026-11-26 | Strimzi and CNPG in-cluster | Shows operators/CRDs; no managed-service cost | Managed Kafka, Cloud SQL (named as production choice) |
-| 2026-11-26 | Single broker / single PG instance | Cost; demo only | HA (talking point) |
+| 2026-11-26 | Single broker / single PG instance | Cost; demo only | HA (production) |
 | 2026-11-26 | Kafka replication factor 1, `min.insync.replicas` 1 | Single broker can't do more; demo only | RF 3 / min ISR 2 (production) |
 | 2026-11-26 | Zonal Standard GKE on spot nodes | Cheap, Kafka-friendly; Autopilot pod-resource rules add friction | Autopilot |
 | 2026-11-26 | Public control plane limited to owner IP (replaced 2026-12-07, see the last row) | CI uses pull-based GitOps and never needs the API | Fully private endpoint + bastion |
@@ -53,7 +53,7 @@ ADR-lite log: one row per non-obvious decision.
 | 2026-11-27 | Promote runs only if every build leg succeeded; one commit per service; push retried once after `git pull --rebase` | A half-failed matrix must not deploy; concurrent merges race on main | Promote whatever built |
 | 2026-11-27 | `infra-plan.yml` plan job is advisory and runs only when `PLAN_SA` is set | The read-only plan SA may not read every IAM policy; static tier is the required gate | Blocking plan job (replaced 2026-12-07, see below) |
 | 2026-11-27 | GCP project ID appears in the deploy values (image repository) | GitOps needs the full image reference in Git; project IDs aren't credentials | Injecting the registry at sync time |
-| 2026-11-27 | Region `us-east1` (zone `us-east1-b`) instead of `asia-south1` | One of GCP's cheapest pricing tiers; cost matters more than latency for a demo cluster | asia-south1 (spec default) |
+| 2026-11-27 | Region `us-east1` (zone `us-east1-b`) instead of `asia-south1` | One of GCP's cheapest pricing tiers; cost matters more than latency for a demo cluster | asia-south1 |
 | 2026-11-27 | Daily teardown is `terraform destroy -target=module.network` (`make infra-down`) | Removes everything billable (network, NAT, cluster, nodes, Argo CD) and keeps the free registry, WIF pool and CI SAs; a deleted WIF pool ID is reserved for 30 days | Full destroy daily; splitting into two Terraform roots |
 | 2026-11-27 | Node boot disks 20 GB `pd-standard` (superseded 2026-11-28: 50 GB); spot pool starts at 2 nodes (autoscaling 2–4) | GKE's default 100 GB pd-balanced disk counts against the 250 GB regional SSD quota (3 nodes failed with `SSD_TOTAL_GB exceeded`), and a node only holds the OS and images. The demo needs ~6–8 GB of RAM, so 2 × e2-standard-4 is enough; a third node was a third of the VM bill | 100 GB default disks; 3 nodes (spec default); a quota increase |
 | 2026-11-27 | Grafana's generated admin password is ignored in diffs (`ignoreDifferences` + `RespectIgnoreDifferences`) | The chart makes a new random password on every render, so the app was permanently OutOfSync; a fixed password can't go in a public repo | Committing `grafana.adminPassword`; an external secret (more moving parts) |

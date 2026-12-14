@@ -36,5 +36,5 @@ spec:
     # Reconciles KafkaTopic CRs into real topics. It is also what recreates the topics
     # after a broker restart, because the broker's storage is ephemeral.
     topicOperator: {}
-  # Exposes kafka_consumergroup_lag (and friends); M3's consumer-lag panel and alert use it.
+  # Exposes kafka_consumergroup_lag (and friends); the Grafana consumer-lag panel and the lag alert use it.
   kafkaExporter: {}

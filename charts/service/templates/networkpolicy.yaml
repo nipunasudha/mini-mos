@@ -26,7 +26,7 @@ spec:
               kubernetes.io/metadata.name: monitoring
       ports:
         - port: {{ .Values.port }}
-  # ponytail: simplified from the spec. One render cannot see which other apps list
+  # Deliberately loose on egress. One render cannot see which other apps list
   # this one in their allowFrom, so egress is "any mini-MOS service on 8080" rather
   # than exactly those apps. Ingress on the callee is still the strict side.
   egress:
