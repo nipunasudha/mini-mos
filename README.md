@@ -48,6 +48,16 @@ flowchart LR
   ar -->|"nodes pull images"| apps
 ```
 
+## Screenshots
+
+The Grafana dashboard while deposits flow and bills are paid:
+
+![Grafana dashboard for mini-MOS](docs/img/grafana.png)
+
+The Argo CD app tree on GKE, with the platform and every service synced and healthy:
+
+![Argo CD application tree](docs/img/argocd.png)
+
 ## Quickstart (local, with Docker)
 
 You need Docker, Go and `jq`.
