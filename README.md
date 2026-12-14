@@ -64,7 +64,7 @@ make compose-down   # stops everything and deletes the data
 
 ### On GKE
 
-The same system runs on a private GKE cluster that Terraform builds and Argo CD fills. [docs/runbook.md](docs/runbook.md) covers the one-time setup, the daily pause and unpause, the demo-day checklist and what to do when something breaks.
+The same system runs on a private GKE cluster that Terraform builds and Argo CD fills. [docs/runbook.md](docs/runbook.md) covers the one-time setup, the daily pause and unpause, a guided tour of the running system and what to do when something breaks.
 
 ## Repository layout
 
@@ -75,9 +75,9 @@ The same system runs on a private GKE cluster that Terraform builds and Argo CD 
 | `deploy/` | Argo CD apps: platform (operators, Kafka, Postgres, observability) and per-service values |
 | `infra/` | Terraform: network, GKE, Artifact Registry and Workload Identity Federation, plus the Terratest tests in `infra/test/` |
 | `tests/e2e/` | black-box system tests in Go that run against compose or GKE |
-| `scripts/` | `demo.sh` (the live walk-through), `demo-traffic.sh` (steady deposits for the dashboards), `redeliver.sh` (replay every event), `scheduler.sh` (stop or start bill-scheduler on the cluster) |
+| `scripts/` | `demo.sh` (a walk through the money flow), `demo-traffic.sh` (steady deposits for the dashboards), `redeliver.sh` (replay every event), `scheduler.sh` (stop or start bill-scheduler on the cluster) |
 | `docker-compose.yml` | the local stack |
-| `.github/workflows/` | CI: `services.yml` builds and promotes images, `infra-plan.yml` checks Terraform |
+| `.github/workflows/` | CI: `services.yml` builds and promotes images, `infra-plan.yml` checks Terraform, `alerts.yml` tests the alert rules |
 | `docs/` | [decisions](docs/decisions.md), [versions](docs/versions.md), [runbook](docs/runbook.md) |
 
 ## Design choices
@@ -98,7 +98,7 @@ Every choice, with what was rejected, is in [docs/decisions.md](docs/decisions.m
 
 ## Testing
 
-There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka and the scheduler, and the same suite runs against GKE through a port-forward. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. `make lint` runs `go vet` and golangci-lint.
+There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka and the scheduler, and the same suite runs against GKE through a port-forward. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. The Prometheus alert rules have their own unit tests (`make test-alerts`, using promtool). `make lint` runs `go vet` and golangci-lint.
 
 ## What I'd do next
 
