@@ -1,8 +1,18 @@
 # mini-MOS
 
+[![services](https://github.com/nipunasudha/mini-mos/actions/workflows/services.yml/badge.svg)](https://github.com/nipunasudha/mini-mos/actions/workflows/services.yml)
+[![infra-plan](https://github.com/nipunasudha/mini-mos/actions/workflows/infra-plan.yml/badge.svg)](https://github.com/nipunasudha/mini-mos/actions/workflows/infra-plan.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/nipunasudha/mini-mos?filename=services%2Fledger-api%2Fgo.mod)](services/ledger-api/go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 mini-MOS is a small money platform. A client's pay arrives as a deposit, the platform splits it into pots (rent, power, phone, living), and bills are paid out of those pots when they fall due. If a pot cannot cover a bill, the platform raises a shortfall warning.
 
-The repo shows three things. First, how to move money safely in Go, so that a payment is never lost and never applied twice. Second, a GitOps platform on private GKE, built with Terraform and delivered by Argo CD. Third, how to observe it with Prometheus and Grafana.
+What this demonstrates:
+
+- **Money is never lost or applied twice.** An idempotency key and a `UNIQUE` constraint stop a bill being paid twice, a transactional outbox keeps the ledger and Kafka in step, and the consumer is idempotent, so replaying every event pays nothing twice.
+- **GitOps on private GKE.** Terraform builds the cluster, Argo CD fills it through an app-of-apps and an ApplicationSet, and CI pushes images without a stored key, using Workload Identity Federation.
+- **Four layers of tests.** Unit tests, integration tests against a real Postgres, end-to-end tests across the whole system, and Terratest for the infrastructure.
+- **Observability.** Prometheus scrapes every service, a Grafana dashboard follows the money, and an alert fires when Kafka consumer lag builds up.
 
 ## Architecture
 
