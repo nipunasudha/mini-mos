@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Envelope is the common event shape from the spec (Section 6).
+// Envelope is the common shape every event on Kafka shares.
 type Envelope struct {
 	EventID    uuid.UUID `json:"event_id"`
 	Type       string    `json:"type"`

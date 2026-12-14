@@ -1,12 +1,22 @@
 # mini-MOS
 
+[![services](https://github.com/nipunasudha/mini-mos/actions/workflows/services.yml/badge.svg)](https://github.com/nipunasudha/mini-mos/actions/workflows/services.yml)
+[![infra-plan](https://github.com/nipunasudha/mini-mos/actions/workflows/infra-plan.yml/badge.svg)](https://github.com/nipunasudha/mini-mos/actions/workflows/infra-plan.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/nipunasudha/mini-mos?filename=services%2Fledger-api%2Fgo.mod)](services/ledger-api/go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 mini-MOS is a small money platform. A client's pay arrives as a deposit, the platform splits it into pots (rent, power, phone, living), and bills are paid out of those pots when they fall due. If a pot cannot cover a bill, the platform raises a shortfall warning.
 
-The repo shows three things. First, how to move money safely in Go, so that a payment is never lost and never applied twice. Second, a GitOps platform on private GKE, built with Terraform and delivered by Argo CD. Third, how to observe it with Prometheus and Grafana.
+What this demonstrates:
+
+- **Money is never lost or applied twice.** An idempotency key and a `UNIQUE` constraint stop a bill being paid twice, a transactional outbox keeps the ledger and Kafka in step, and the consumer is idempotent, so replaying every event pays nothing twice.
+- **GitOps on private GKE.** Terraform builds the cluster, Argo CD fills it through an app-of-apps and an ApplicationSet, and CI pushes images without a stored key, using Workload Identity Federation.
+- **Four layers of tests.** Unit tests, integration tests against a real Postgres, end-to-end tests across the whole system, and Terratest for the infrastructure.
+- **Observability.** Prometheus scrapes every service, a Grafana dashboard follows the money, and an alert fires when Kafka consumer lag builds up.
 
 ## Architecture
 
-How money moves. `notifier` is not deployed at the start: it is added during the demo by merging a pull request (branch `feat/notifier`), which shows how little a new service needs.
+How money moves. `notifier` was added after the other two services by a single pull request ([#1](https://github.com/nipunasudha/mini-mos/pull/1)): one service folder and a 14-line values file, with no change to CI, the Makefile or the chart. It shows how little a new service needs.
 
 ```mermaid
 flowchart LR
@@ -16,7 +26,7 @@ flowchart LR
   dep --> sched["bill-scheduler"]
   sched -->|"HTTP: pay bill"| ledger
   sched -->|"not enough in pot"| short{{"Kafka: pots.shortfall"}}
-  short --> notifier["notifier (added in the demo)"]
+  short --> notifier["notifier"]
   prom["Prometheus"] -.->|scrapes| ledger
   prom -.->|scrapes| sched
   prom -.->|"scrapes lag"| exp["kafka-exporter"]
@@ -54,7 +64,7 @@ make compose-down   # stops everything and deletes the data
 
 ### On GKE
 
-The same system runs on a private GKE cluster that Terraform builds and Argo CD fills. [docs/runbook.md](docs/runbook.md) covers the one-time setup, the daily pause and unpause, the demo-day checklist and what to do when something breaks.
+The same system runs on a private GKE cluster that Terraform builds and Argo CD fills. [docs/runbook.md](docs/runbook.md) covers the one-time setup, the daily pause and unpause, a guided tour of the running system and what to do when something breaks.
 
 ## Repository layout
 
@@ -65,9 +75,9 @@ The same system runs on a private GKE cluster that Terraform builds and Argo CD 
 | `deploy/` | Argo CD apps: platform (operators, Kafka, Postgres, observability) and per-service values |
 | `infra/` | Terraform: network, GKE, Artifact Registry and Workload Identity Federation, plus the Terratest tests in `infra/test/` |
 | `tests/e2e/` | black-box system tests in Go that run against compose or GKE |
-| `scripts/` | `demo.sh` (the live walk-through), `demo-traffic.sh` (steady deposits for the dashboards), `redeliver.sh` (replay every event), `scheduler.sh` (stop or start bill-scheduler on the cluster) |
+| `scripts/` | `demo.sh` (a walk through the money flow), `demo-traffic.sh` (steady deposits for the dashboards), `redeliver.sh` (replay every event), `scheduler.sh` (stop or start bill-scheduler on the cluster) |
 | `docker-compose.yml` | the local stack |
-| `.github/workflows/` | CI: `services.yml` builds and promotes images, `infra-plan.yml` checks Terraform |
+| `.github/workflows/` | CI: `services.yml` builds and promotes images, `infra-plan.yml` checks Terraform, `alerts.yml` tests the alert rules |
 | `docs/` | [decisions](docs/decisions.md), [versions](docs/versions.md), [runbook](docs/runbook.md) |
 
 ## Design choices
@@ -88,7 +98,7 @@ Every choice, with what was rejected, is in [docs/decisions.md](docs/decisions.m
 
 ## Testing
 
-There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka and the scheduler, and the same suite runs against GKE through a port-forward. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. `make lint` runs `go vet` and golangci-lint.
+There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka and the scheduler, and the same suite runs against GKE through a port-forward. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. The Prometheus alert rules have their own unit tests (`make test-alerts`, using promtool). `make lint` runs `go vet` and golangci-lint.
 
 ## What I'd do next
 

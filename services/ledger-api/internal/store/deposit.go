@@ -19,7 +19,7 @@ type DepositRequest struct {
 	Source      string `json:"source"`
 }
 
-// depositEvent is the `data` of the deposits.allocated event (spec Section 6).
+// depositEvent is the `data` of the deposits.allocated event (inside the common Envelope).
 type depositEvent struct {
 	DepositID   uuid.UUID      `json:"deposit_id"`
 	AmountCents int64          `json:"amount_cents"`

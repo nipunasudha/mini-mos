@@ -20,7 +20,7 @@ import (
 
 // Full-stack tier: apply the platform fixture (cluster + Argo CD + root app),
 // wait for every Argo CD Application to be Synced and Healthy, destroy.
-// ~40 minutes. It doubles as the demo-day rehearsal. Same SKIP_* stages as above.
+// ~40 minutes. It doubles as a rehearsal of the guided tour (docs/runbook.md, section 8). Same SKIP_* stages as above.
 
 // Applications that must exist: the root, the children from deploy/platform,
 // and the apps the mos-services ApplicationSet generates (one per service).
