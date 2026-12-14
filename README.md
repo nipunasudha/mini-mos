@@ -48,6 +48,16 @@ flowchart LR
   ar -->|"nodes pull images"| apps
 ```
 
+## Screenshots
+
+The Grafana dashboard under steady deposits. `bill-scheduler` was stopped for two and a half minutes, so consumer lag climbed past the alert line at 20, then drained as soon as it restarted:
+
+![Grafana dashboard for mini-MOS](docs/img/grafana.png)
+
+The Argo CD app tree on GKE, with the platform and every service synced and healthy:
+
+![Argo CD application tree](docs/img/argocd.png)
+
 ## Quickstart (local, with Docker)
 
 You need Docker, Go and `jq`.
