@@ -16,7 +16,7 @@ What this demonstrates:
 
 ## Architecture
 
-How money moves. `notifier` is not deployed at the start: it is added during the demo by merging a pull request (branch `feat/notifier`), which shows how little a new service needs.
+How money moves. `notifier` was added after the other two services by a single pull request ([#1](https://github.com/nipunasudha/mini-mos/pull/1)): one service folder and a 14-line values file, with no change to CI, the Makefile or the chart. It shows how little a new service needs.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
   dep --> sched["bill-scheduler"]
   sched -->|"HTTP: pay bill"| ledger
   sched -->|"not enough in pot"| short{{"Kafka: pots.shortfall"}}
-  short --> notifier["notifier (added in the demo)"]
+  short --> notifier["notifier"]
   prom["Prometheus"] -.->|scrapes| ledger
   prom -.->|scrapes| sched
   prom -.->|"scrapes lag"| exp["kafka-exporter"]
