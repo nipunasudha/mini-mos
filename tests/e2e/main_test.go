@@ -14,6 +14,7 @@ import (
 var (
 	baseURL      string
 	bankURL      string        // empty means: skip the returned payment test
+	observerURL  string        // empty means: skip the live stream test
 	redeliverCmd string        // empty means: skip the redelivery test
 	timeout      time.Duration // per "eventually" check
 )
@@ -28,6 +29,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	bankURL = strings.TrimRight(os.Getenv("BANK_URL"), "/")
+	observerURL = strings.TrimRight(os.Getenv("OBSERVER_URL"), "/")
 	redeliverCmd = os.Getenv("REDELIVER_CMD")
 
 	timeout = 30 * time.Second

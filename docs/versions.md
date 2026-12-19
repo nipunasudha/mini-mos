@@ -12,7 +12,8 @@ Current stable at build time. Update this file whenever a pin changes.
 | go-chi/chi | v5.5.0 | `services/ledger-api/go.mod` |
 | jackc/pgx | v5.13.0 | `services/ledger-api/go.mod` |
 | pressly/goose | v3.30.2 | `services/ledger-api/go.mod` |
-| twmb/franz-go | v1.22.3 | `services/*/go.mod` |
+| twmb/franz-go | v1.22.3 (v1.22.4 in `observer`, which its `kadm` needs) | `services/*/go.mod` |
+| twmb/franz-go/pkg/kadm | v1.20.1 | `services/observer/go.mod` |
 | prometheus/client_golang | v1.25.0 | `services/*/go.mod` |
 | google/uuid | v1.6.0 | `services/*/go.mod` |
 | testcontainers-go (+ postgres module) | v0.45.0 | `services/ledger-api/go.mod` |

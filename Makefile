@@ -49,7 +49,7 @@ lint:
 # -count=1: never serve a cached result; the point is to hit the live stack.
 e2e: compose-up
 	@curl -sf --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://localhost:8080/readyz > /dev/null
-	@cd tests/e2e && BASE_URL=http://localhost:8080 BANK_URL=http://localhost:8082 REDELIVER_CMD="$(CURDIR)/scripts/redeliver.sh compose" $(TESTSUM) -- -tags e2e -count=1 ./...
+	@cd tests/e2e && BASE_URL=http://localhost:8080 BANK_URL=http://localhost:8082 OBSERVER_URL=http://localhost:8083 REDELIVER_CMD="$(CURDIR)/scripts/redeliver.sh compose" $(TESTSUM) -- -tags e2e -count=1 ./...
 
 demo:
 	scripts/demo.sh

@@ -20,6 +20,6 @@ resources:
 tmpDir:
   enabled: true # the embedded web server needs somewhere to write
 networkPolicy:
-  allowFrom: [ledger-api]
+  allowFrom: [ledger-api, observer]
 pdb:
   enabled: false # one replica: a PDB with minAvailable 1 would block node drains
