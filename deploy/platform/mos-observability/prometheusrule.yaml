@@ -33,3 +33,16 @@ spec:
           annotations:
             summary: "Deposits recorded but not yet sent to Kafka"
             description: "{{ $value }} deposits recorded but not yet sent to Kafka for 5 minutes. Is Kafka up?"
+        - alert: MiniMosPaymentStuck
+          # max, not sum: every ledger-api replica reports the same database-wide age.
+          expr: max(ledger_oldest_pending_payment_seconds) > 300
+          # A payment normally finishes within seconds. This covers both ways it can hang: we
+          # cannot reach the bank, or the bank took it and never reported back. The money is
+          # safe in external:clearing, but the bill is not paid.
+          # Unit-tested in tests/payment-stuck.test.yaml.
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A payment has had no result from the bank for over 5 minutes"
+            description: "The oldest pending payment is {{ $value | humanizeDuration }} old. Is bank-emulator up?"

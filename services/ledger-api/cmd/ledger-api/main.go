@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/api"
+	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/bank"
 	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/config"
 	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/metrics"
 	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/outbox"
@@ -68,6 +70,9 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if len(cfg.KafkaBrokers) == 0 {
 		return errors.New("KAFKA_BROKERS is required")
 	}
+	if cfg.BankURL == "" {
+		return errors.New("BANK_URL is required")
+	}
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -79,38 +84,43 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 
 	m := metrics.New()
-	apiServer := api.New(store.New(pool), m, cfg.AdminAPIEnabled)
+	st := store.New(pool)
+	apiServer := api.New(st, m, cfg.AdminAPIEnabled)
 	// ReadHeaderTimeout stops slow-header (Slowloris) clients from holding connections open forever.
 	httpServer := &http.Server{Addr: ":" + cfg.Port, Handler: apiServer.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	relay := &outbox.Relay{Pool: pool, Kafka: kc, Metrics: m, Interval: cfg.OutboxPollInterval, BatchSize: cfg.OutboxBatchSize}
-	relayCtx, stopRelay := context.WithCancel(context.Background()) // separate from ctx: stopped in order, below
-	relayDone := make(chan struct{})
-	go func() { relay.Run(relayCtx); close(relayDone) }()
+	sender := &bank.Sender{Queue: st, Bank: bank.NewClient(cfg.BankURL), Metrics: m, Interval: cfg.BankPollInterval}
+	loopsCtx, stopLoops := context.WithCancel(context.Background()) // separate from ctx: stopped in order, below
+	var loops sync.WaitGroup
+	loops.Go(func() { relay.Run(loopsCtx) })
+	loops.Go(func() { sender.Run(loopsCtx) })
+	loopsDone := make(chan struct{})
+	go func() { loops.Wait(); close(loopsDone) }()
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.ListenAndServe() }()
-	slog.Info("ledger-api listening", "port", cfg.Port, "admin_api", cfg.AdminAPIEnabled, "outbox_poll", cfg.OutboxPollInterval)
+	slog.Info("ledger-api listening", "port", cfg.Port, "admin_api", cfg.AdminAPIEnabled, "outbox_poll", cfg.OutboxPollInterval, "bank_url", cfg.BankURL)
 
 	select {
 	case err := <-serveErr: // could not start (e.g. port in use)
-		stopRelay()
+		stopLoops()
 		return err
 	case <-ctx.Done():
 	}
 
 	// Shutdown order, all inside one SHUTDOWN_TIMEOUT budget:
-	// 1. readiness fails  2. HTTP drains  3. relay finishes its batch  4. close pool and Kafka.
+	// 1. readiness fails  2. HTTP drains  3. relay and bank sender finish their batch  4. close pool and Kafka.
 	slog.Info("shutting down")
 	shutCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	apiServer.StartShutdown()
 	err = httpServer.Shutdown(shutCtx)
-	stopRelay()
+	stopLoops()
 	select {
-	case <-relayDone:
+	case <-loopsDone:
 	case <-shutCtx.Done():
-		slog.Warn("relay did not stop in time")
+		slog.Warn("relay or bank sender did not stop in time")
 	}
 	closed := make(chan struct{})
 	go func() { pool.Close(); kc.Close(); close(closed) }()

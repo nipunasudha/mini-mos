@@ -62,11 +62,32 @@ func (s *Server) pay(w http.ResponseWriter, r *http.Request) {
 	case res.Replayed:
 		s.metrics.Payments.WithLabelValues("replayed").Inc()
 	case res.Status == http.StatusCreated:
-		s.metrics.Payments.WithLabelValues("paid").Inc()
+		s.metrics.Payments.WithLabelValues("accepted").Inc()
 	case res.Err == "insufficient_funds":
 		s.metrics.Payments.WithLabelValues("insufficient_funds").Inc()
+	case res.Err == "payment_in_progress":
+		s.metrics.Payments.WithLabelValues("in_progress").Inc()
 	case res.Err == "bill_already_paid":
 		s.metrics.Payments.WithLabelValues("already_paid").Inc()
+	}
+	writeResult(w, res)
+}
+
+// bankResult is the webhook the bank calls when a payment is settled or returned.
+func (s *Server) bankResult(w http.ResponseWriter, r *http.Request) {
+	var req store.BankResult
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req)
+	if err != nil || (req.Result != "settled" && req.Result != "returned") {
+		writeError(w, http.StatusBadRequest, "invalid_body", "payment_id (UUID) and result (settled or returned) are required")
+		return
+	}
+	res, err := s.store.ApplyBankResult(r.Context(), req)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if res.Status == http.StatusOK && !res.Replayed {
+		s.metrics.PaymentResults.WithLabelValues(req.Result).Inc()
 	}
 	writeResult(w, res)
 }

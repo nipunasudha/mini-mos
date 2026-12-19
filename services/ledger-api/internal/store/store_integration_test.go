@@ -186,6 +186,7 @@ func TestSecondPaymentOfPaidBillWithNewKeyIsRejected(t *testing.T) {
 	if err != nil || first.Status != 201 {
 		t.Fatalf("first payment: %v status=%d body=%s", err, first.Status, first.Body)
 	}
+	bankSays(t, livePayment(t, phone.BillID), "settled", 200)
 	second, err := testStore.Pay(ctx, phone.BillID, "pay-2") // NEW key
 	if err != nil {
 		t.Fatal(err)

@@ -20,6 +20,7 @@ type Bill struct {
 	AmountCents int64     `json:"amount_cents"`
 	DueDate     string    `json:"due_date"`
 	Status      string    `json:"status"`
+	Attempt     int       `json:"attempt"` // payments the bank has returned so far
 }
 
 // Pots returns an empty list when the client does not exist (every client has pots).
@@ -35,7 +36,9 @@ func (s *Store) Pots(ctx context.Context, clientID string) ([]Pot, error) {
 // means no date limit, otherwise bills due on or before that day.
 func (s *Store) Bills(ctx context.Context, clientID, status string, dueBefore *time.Time) ([]Bill, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, pot, payee, amount_cents, to_char(due_date, 'YYYY-MM-DD'), status FROM bills
+		`SELECT id, pot, payee, amount_cents, to_char(due_date, 'YYYY-MM-DD'), status,
+		        (SELECT count(*) FROM payments p WHERE p.bill_id = bills.id AND p.status = 'returned')
+		 FROM bills
 		 WHERE client_id = $1 AND ($2 = '' OR status = $2) AND ($3::date IS NULL OR due_date <= $3)
 		 ORDER BY due_date, id`, clientID, status, dueBefore)
 	if err != nil {

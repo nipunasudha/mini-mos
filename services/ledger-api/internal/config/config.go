@@ -17,13 +17,15 @@ type Config struct {
 	KafkaBrokers       []string
 	OutboxPollInterval time.Duration
 	OutboxBatchSize    int
+	BankURL            string
+	BankPollInterval   time.Duration
 	ShutdownTimeout    time.Duration
 	LogLevel           slog.Level
 	AdminAPIEnabled    bool
 }
 
-// Load returns every setting. Only DATABASE_URL is required here; KAFKA_BROKERS
-// is checked by `serve`, because `migrate` and `seed` never talk to Kafka.
+// Load returns every setting. Only DATABASE_URL is required here; KAFKA_BROKERS and
+// BANK_URL are checked by `serve`, because `migrate` and `seed` use neither.
 func Load() (Config, error) {
 	var errs []error
 	get := func(name, def string) string {
@@ -52,6 +54,8 @@ func Load() (Config, error) {
 		DatabaseURL:        os.Getenv("DATABASE_URL"),
 		OutboxPollInterval: duration("OUTBOX_POLL_INTERVAL", "500ms"),
 		OutboxBatchSize:    integer("OUTBOX_BATCH_SIZE", "100"),
+		BankURL:            os.Getenv("BANK_URL"),
+		BankPollInterval:   duration("BANK_POLL_INTERVAL", "500ms"),
 		ShutdownTimeout:    duration("SHUTDOWN_TIMEOUT", "15s"),
 		AdminAPIEnabled:    get("ADMIN_API_ENABLED", "false") == "true",
 	}
