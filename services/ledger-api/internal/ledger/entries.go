@@ -8,8 +8,8 @@ const (
 
 // Entry is one leg of a ledger transaction: +credit / -debit.
 type Entry struct {
-	AccountID   string
-	AmountCents int64
+	AccountID   string `json:"account_id"`
+	AmountCents int64  `json:"amount_cents"`
 }
 
 // DepositEntries debits external:income and credits each pot that got money.
