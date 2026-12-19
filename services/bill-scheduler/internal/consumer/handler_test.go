@@ -18,7 +18,7 @@ import (
 
 const depositEvent = `{"event_id":"e-1","type":"deposits.allocated","client_id":"c-1","data":{"deposit_id":"d-1"}}`
 
-const billsJSON = `[{"bill_id":"b-1","pot":"rent","payee":"Landlord","amount_cents":120000,"due_date":"2026-12-01","status":"scheduled"}]`
+const billsJSON = `[{"bill_id":"b-1","pot":"rent","payee":"Landlord","amount_cents":120000,"due_date":"2026-12-01","status":"scheduled","attempt":2}]`
 
 // fakeLedger serves one bill and answers payments with pay(callNumber).
 func fakeLedger(t *testing.T, pay func(n int32, w http.ResponseWriter)) (*httptest.Server, *atomic.Int32) {
@@ -32,7 +32,7 @@ func fakeLedger(t *testing.T, pay func(n int32, w http.ResponseWriter)) (*httpte
 		_, _ = w.Write([]byte(billsJSON))
 	})
 	mux.HandleFunc("POST /v1/bills/{id}/payments", func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Idempotency-Key"); got != "bill-b-1-2026-12-01" {
+		if got := r.Header.Get("Idempotency-Key"); got != "bill-b-1-2026-12-01-2" {
 			t.Errorf("Idempotency-Key = %q", got)
 		}
 		pay(payCalls.Add(1), w)
@@ -57,9 +57,10 @@ func TestHandle(t *testing.T) {
 		wantShortfall bool
 		wantResult    string // payment_attempts label that should be 1
 	}{
-		{"201 paid", func(_ int32, w http.ResponseWriter) { reply(w, 201, `{}`) }, false, 1, false, "paid"},
+		{"201 accepted", func(_ int32, w http.ResponseWriter) { reply(w, 201, `{}`) }, false, 1, false, "accepted"},
 		{"200 replayed", func(_ int32, w http.ResponseWriter) { reply(w, 200, `{}`) }, false, 1, false, "replayed"},
 		{"409 already paid", func(_ int32, w http.ResponseWriter) { reply(w, 409, `{"error":"bill_already_paid"}`) }, false, 1, false, "already_paid"},
+		{"409 payment in progress", func(_ int32, w http.ResponseWriter) { reply(w, 409, `{"error":"payment_in_progress"}`) }, false, 1, false, "in_progress"},
 		{"409 insufficient funds", func(_ int32, w http.ResponseWriter) { reply(w, 409, shortBody) }, false, 1, true, "insufficient_funds"},
 		{"5xx then success", func(n int32, w http.ResponseWriter) {
 			if n < 3 {
@@ -67,7 +68,7 @@ func TestHandle(t *testing.T) {
 				return
 			}
 			reply(w, 201, `{}`)
-		}, false, 3, false, "paid"},
+		}, false, 3, false, "accepted"},
 		{"5xx always", func(_ int32, w http.ResponseWriter) { reply(w, 500, `{}`) }, true, maxAttempts, false, "error"},
 		{"other 4xx is final", func(_ int32, w http.ResponseWriter) { reply(w, 422, `{"error":"idempotency_key_reused"}`) }, true, 1, false, "error"},
 		{"unknown 409 is final", func(_ int32, w http.ResponseWriter) { reply(w, 409, `{"error":"something_else"}`) }, true, 1, false, "error"},

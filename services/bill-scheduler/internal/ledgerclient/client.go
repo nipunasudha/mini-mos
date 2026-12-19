@@ -34,12 +34,14 @@ type Bill struct {
 	AmountCents int64  `json:"amount_cents"`
 	DueDate     string `json:"due_date"`
 	Status      string `json:"status"`
+	Attempt     int    `json:"attempt"` // payments the bank has returned so far
 }
 
 // Payment outcomes that the caller treats as non-errors.
 const (
-	Paid              = "paid"
+	Accepted          = "accepted" // on its way to the bank; the result comes later
 	Replayed          = "replayed"
+	InProgress        = "in_progress" // an earlier payment is still with the bank
 	AlreadyPaid       = "already_paid"
 	InsufficientFunds = "insufficient_funds"
 )
@@ -89,7 +91,7 @@ func (c *Client) Pay(ctx context.Context, billID, idempotencyKey string) (PayRes
 
 	switch status {
 	case http.StatusCreated:
-		return PayResult{Result: Paid}, nil
+		return PayResult{Result: Accepted}, nil
 	case http.StatusOK:
 		return PayResult{Result: Replayed}, nil
 	case http.StatusConflict:
@@ -100,6 +102,8 @@ func (c *Client) Pay(ctx context.Context, billID, idempotencyKey string) (PayRes
 		}
 		if json.Unmarshal(body, &e) == nil {
 			switch e.Error {
+			case "payment_in_progress":
+				return PayResult{Result: InProgress}, nil
 			case "bill_already_paid":
 				return PayResult{Result: AlreadyPaid}, nil
 			case "insufficient_funds":

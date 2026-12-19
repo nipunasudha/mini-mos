@@ -9,7 +9,7 @@ import (
 type Metrics struct {
 	Registry          *prometheus.Registry
 	Events            *prometheus.CounterVec // result: ok|dlq
-	PaymentAttempts   *prometheus.CounterVec // result: paid|replayed|already_paid|insufficient_funds|error
+	PaymentAttempts   *prometheus.CounterVec // result: accepted|replayed|in_progress|already_paid|insufficient_funds|error
 	ShortfallsPublish prometheus.Counter
 }
 
