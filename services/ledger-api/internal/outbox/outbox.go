@@ -21,10 +21,11 @@ type Envelope struct {
 	Data       any       `json:"data"`
 }
 
-// Insert adds one event to the outbox inside the caller's transaction. The
-// event type doubles as the topic name, and the client ID is the Kafka key so
-// one client's events stay ordered within a partition.
-func Insert(ctx context.Context, tx pgx.Tx, eventType, clientID string, data any) error {
+// Insert adds one event to the outbox inside the caller's transaction. The client
+// ID is the Kafka key, so one client's events stay ordered within a partition. The
+// topic must already exist: the relay publishes in batches, so one unknown topic
+// would hold up every other event too.
+func Insert(ctx context.Context, tx pgx.Tx, topic, eventType, clientID string, data any) error {
 	env := Envelope{uuid.New(), eventType, time.Now().UTC(), clientID, data}
 	payload, err := json.Marshal(env)
 	if err != nil {
@@ -32,6 +33,6 @@ func Insert(ctx context.Context, tx pgx.Tx, eventType, clientID string, data any
 	}
 	_, err = tx.Exec(ctx,
 		`INSERT INTO outbox (event_id, topic, msg_key, payload) VALUES ($1, $2, $3, $4)`,
-		env.EventID, eventType, clientID, payload)
+		env.EventID, topic, clientID, payload)
 	return err
 }
