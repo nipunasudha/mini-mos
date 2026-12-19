@@ -7,21 +7,25 @@
 
 mini-MOS is a small money platform. A client's pay arrives as a deposit, the platform splits it into pots (rent, power, phone, living), and bills are paid out of those pots, through a bank, when they fall due. If a pot cannot cover a bill, the platform raises a shortfall warning. If the bank returns a payment, the money goes back to the pot and the bill is tried again on the next deposit.
 
+![The web app: a client's deposit on the left, and its way through the system on the right](docs/img/web-app.png)
+
 What this demonstrates:
 
 - **Money is never lost or applied twice.** An idempotency key and a unique index stop a bill being paid twice, a transactional outbox keeps the ledger and Kafka in step, and the consumer is idempotent, so replaying every event pays nothing twice.
 - **Payments that finish later.** `bank-emulator`, a Spring Boot service, plays the outside bank: it accepts a payment at once and reports the result by webhook. The ledger holds the money in between, and copes with a bank that is down, slow, repeats itself or says no.
+- **A system you can look into.** The web app has a client side and an admin side, and next to every page a live map shows each message moving through the ledger, Kafka, the scheduler and the bank.
 - **GitOps on private GKE.** Terraform builds the cluster, Argo CD fills it through an app-of-apps and an ApplicationSet, and CI pushes images without a stored key, using Workload Identity Federation.
-- **Four layers of tests.** Unit tests, integration tests against a real Postgres (in Go and Java), end-to-end tests across the whole system, and Terratest for the infrastructure.
+- **Four layers of tests.** Unit tests, integration tests against a real Postgres (in Go and Java), end-to-end tests across the whole system and in a real browser, and Terratest for the infrastructure.
 - **Observability.** Prometheus scrapes every service, a Grafana dashboard follows the money, and alerts fire when Kafka consumer lag builds up, events are stuck in the outbox, or a payment gets no answer from the bank.
 
 ## Architecture
 
-How money moves. `notifier` was added after the other two services by a single pull request ([#1](https://github.com/nipunasudha/mini-mos/pull/1)): one service folder and a 14-line values file, with no change to CI, the Makefile or the chart. It shows how little a new service needs. `bank-emulator` came later as the first service not written in Go, so it also needed a few one-time changes: CI and the Makefile learned to build Java, and the chart gained an optional writable `/tmp`.
+How money moves. `notifier` was added after the other two services by a single pull request ([#1](https://github.com/nipunasudha/mini-mos/pull/1)): one service folder and a 14-line values file, with no change to CI, the Makefile or the chart. It shows how little a new service needs. `bank-emulator` came later as the first service not written in Go, so it also needed a few one-time changes: CI and the Makefile learned to build Java, and the chart gained an optional writable `/tmp`. `web-app` did the same for Node.
 
 ```mermaid
 flowchart LR
-  client([Client]) -->|"deposit (Idempotency-Key)"| ledger["ledger-api"]
+  client([Client or admin]) --> web["web-app"]
+  web -->|"deposit (Idempotency-Key)"| ledger["ledger-api"]
   ledger -->|"ledger + outbox, one transaction"| pg[("Postgres")]
   ledger -->|"outbox relay"| dep{{"Kafka: deposits.allocated"}}
   dep --> sched["bill-scheduler"]
@@ -30,6 +34,9 @@ flowchart LR
   bank -->|"webhook: settled or returned"| ledger
   sched -->|"not enough in pot"| short{{"Kafka: pots.shortfall"}}
   short --> notifier["notifier"]
+  ledger -->|"outbox relay"| pay{{"Kafka: payments"}}
+  dep & short & pay -.->|"reads only"| obs["observer"]
+  obs -.->|"live stream"| web
   prom["Prometheus"] -.->|scrapes| ledger
   prom -.->|scrapes| sched
   prom -.->|scrapes| bank
@@ -68,11 +75,15 @@ You need Docker, Go and `jq`.
 
 ```sh
 git clone https://github.com/nipunasudha/mini-mos.git && cd mini-mos
-make compose-up     # builds and starts Postgres, Kafka, ledger-api, bill-scheduler and bank-emulator
+make compose-up     # builds and starts Postgres, Kafka and every service
+open http://localhost:8084   # the web app (on Linux, open it in a browser yourself)
 make e2e            # end-to-end tests against that stack (the tests take about 20 seconds)
+make e2e-web        # browser tests of the web app against the same stack (needs Node 22.12 or newer)
 make demo           # a readable walk through a deposit, a shortfall and a payment
 make compose-down   # stops everything and deletes the data
 ```
+
+In the web app, sign in as the admin in one tab and create a client, then sign in as that client in another tab and make a deposit. There are no passwords, so keep it on your own machine.
 
 `make e2e` starts the stack itself if it is not already running, so it also works as the first command after the clone. If port 5432 is already taken, for example by a Postgres installed on your machine, put `POSTGRES_PORT=5433` in front of the `make` commands. If you have a local stack from before `bank-emulator` existed, run `make compose-down` once first, because its database is only created on an empty volume.
 
@@ -84,7 +95,7 @@ The same system runs on a private GKE cluster that Terraform builds and Argo CD 
 
 | Path | Contents |
 | --- | --- |
-| `services/` | Go services (`ledger-api`, `bill-scheduler`, `notifier`), one `go.mod` each, and a Spring Boot service (`bank-emulator`) with a `pom.xml` |
+| `services/` | Go services (`ledger-api`, `bill-scheduler`, `notifier`, `observer`), one `go.mod` each, a Spring Boot service (`bank-emulator`) with a `pom.xml`, and a Next.js app (`web-app`) with a `package.json` |
 | `charts/service/` | the shared Helm chart every service deploys with |
 | `deploy/` | Argo CD apps: platform (operators, Kafka, Postgres, observability) and per-service values |
 | `infra/` | Terraform: network, GKE, Artifact Registry and Workload Identity Federation, plus the Terratest tests in `infra/test/` |
@@ -101,6 +112,8 @@ Every choice, with what was rejected, is in [docs/decisions.md](docs/decisions.m
 - **Idempotency key and one live payment per bill.** The key makes a retried request safe, and a unique index guarantees a bill is paid once even if the application code has a bug. Only a payment the bank returned stops counting, so the bill can be tried again.
 - **Money waits in a holding account.** A bill is `processing` until the bank answers, and its money sits in `external:clearing`. The bank is never called while a pot is locked, so a slow bank cannot block a client.
 - **Transactional outbox.** A deposit and its Kafka event are written in one database transaction, and a relay publishes the event afterwards, so the ledger and Kafka can never disagree about whether a deposit happened.
+- **Watching changes nothing.** `observer` joins no consumer group and calls only read endpoints, so stopping it never affects a payment. It has one stream address for an admin and another for a single client, because a filter that somebody can forget would one day show a client everybody's money.
+- **Client and admin are kept apart on the server.** Each side has its own cookie, sent only to its own pages. Every read and every action checks it, and a client's ID comes only from there.
 - **At-least-once delivery with an idempotent consumer.** `bill-scheduler` commits an offset only after it has handled a record, so a crash causes a replay and never a loss, and a replay pays nothing twice. `scripts/redeliver.sh` proves it.
 - **Double-entry ledger.** Every movement is a transaction whose entries sum to zero, and a balance is a sum of entries, so the books can be checked at any time.
 - **Strimzi and CloudNativePG run in the cluster.** Operators and custom resources are what a platform team works with, and they cost nothing extra. Cloud SQL is the production choice.
@@ -113,13 +126,14 @@ Every choice, with what was rejected, is in [docs/decisions.md](docs/decisions.m
 
 ## Testing
 
-There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker; the ones for `bank-emulator` also need JDK 25. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka, the scheduler and the bank, and the same suite runs against GKE through a port-forward. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. The Prometheus alert rules have their own unit tests (`make test-alerts`, using promtool). `make lint` runs `go vet` and golangci-lint.
+There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker; the ones for `bank-emulator` also need JDK 25. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka, the scheduler and the bank, and the same suite runs against GKE through a port-forward. `make e2e-web` does the same for the web app in a real browser. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. The Prometheus alert rules have their own unit tests (`make test-alerts`, using promtool). `make lint` runs `go vet` and golangci-lint, and Biome and the type check for the web app.
 
 ## What I'd do next
 
 - **Signed webhooks.** Only a NetworkPolicy stops something else in the cluster from telling `ledger-api` that a payment settled. A real bank would sign each call with a shared secret.
 - **A retry limit for returned payments.** A payee whose account is closed for good is tried again on every deposit, forever.
-- **KrakenD with JWT and rate limits.** There is no authentication today, and a gateway would add it and protect the API in one place instead of in every service.
+- **Real sign-in.** The web app separates clients from admins but does not ask for a password, so it only runs on localhost or through a port-forward. OpenID Connect would replace the sign-in page; the sessions and checks behind it stay the same.
+- **KrakenD with JWT and rate limits.** `ledger-api` itself has no authentication. A gateway makes sense once something other than the web app, such as a mobile app, needs to call it.
 - **Argo Rollouts canary with Prometheus analysis.** New versions would take a small share of traffic first and roll back by themselves if error rate or latency worsens.
 - **Cloud SQL and Secret Manager.** A managed database brings backups, failover and patching, and Secret Manager keeps credentials out of cluster Secrets.
 - **Per-environment roots or Terragrunt, plus policy (Kyverno or OPA).** One environment is not enough for staging and production, and policy would stop unsafe manifests before they are admitted to the cluster.

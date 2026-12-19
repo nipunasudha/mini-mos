@@ -82,4 +82,12 @@ ADR-lite log: one row per non-obvious decision.
 | 2026-12-19 | A bank result that contradicts an earlier one is refused and logged | Moving money on contradictory information makes it worse; a person has to look | Last result wins |
 | 2026-12-19 | `bank-emulator` refuses fractional `amount_cents` | Jackson turns 10.5 into 10 by default, and money must never be rounded silently | Jackson's default |
 | 2026-12-19 | The webhook is protected only by NetworkPolicy | The project has no authentication yet, and a signing secret cannot live in a public repo | HMAC signature (next step) |
+| 2026-12-19 | `ledger-api` publishes payment events to a `payments` topic; they only announce | Kafka now tells a payment's whole story, and an event exists only if its change was committed. The bank's webhook still finishes the payment | The bank writing to our Kafka; finishing payments from a Kafka message |
+| 2026-12-19 | One `payments` topic with four event types | Kafka keeps order only within a partition, and "requested" must stay ahead of "settled" | One topic per type |
+| 2026-12-19 | A separate read-only service, `observer`, feeds the live view | A long-running Kafka reader does not fit a web server, and stopping it cannot affect payments | Next.js reading Kafka; Next.js reading the databases |
+| 2026-12-19 | `observer` uses no consumer group and keeps 500 messages in memory | It can never take a partition from a real consumer, and a restart rebuilds everything from Kafka | A consumer group; a database of its own |
+| 2026-12-19 | Two stream addresses, for all clients and for one | A wrong address is a 404. A forgotten filter would show one client everybody's events | One address with an optional filter |
+| 2026-12-19 | Next.js for both the pages and the server code behind them | One project and one language. `ledger-api` is never exposed to the browser | A React app with a Go backend; calling `ledger-api` from the browser |
+| 2026-12-19 | Two cookies, each limited to its own side's paths | Neither side ever receives the other's session, and one browser can be both for a demo | One cookie with a role; two web apps |
+| 2026-12-19 | Sign-in has no password, and the signing key is made at startup | The app is private, and a secret cannot live in a public repo. Costs: one replica, and a restart signs everyone out | Keycloak in the cluster; Google login |
 | 2026-12-19 | The chart has an opt-in writable `/tmp` | Tomcat needs to write temp files, and the root filesystem stays read-only | Turning off `readOnlyRootFilesystem` |
