@@ -12,7 +12,7 @@
           "options": {
             "patterns": [
               {
-                "group": ["**/lib/ledger"],
+                "group": ["**/lib/ledger", "**/lib/observer"],
                 "message": "Use client-api or admin-api: they check who is asking."
               }
             ]
@@ -31,7 +31,10 @@
               "level": "error",
               "options": {
                 "patterns": [
-                  { "group": ["**/lib/ledger"], "message": "Use client-api: it checks who is asking." },
+                  {
+                    "group": ["**/lib/ledger", "**/lib/observer"],
+                    "message": "Use client-api: it checks who is asking."
+                  },
                   {
                     "group": ["**/lib/admin-api", "**/app/admin/**"],
                     "message": "The client side must not use admin code."

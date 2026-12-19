@@ -1,0 +1,95 @@
+.map {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-size: 13px;
+}
+
+.map text {
+  fill: var(--ink);
+}
+
+.track,
+.lit {
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 7;
+}
+
+/* A lamp under the glass: the track glows where a message is passing. */
+.lit {
+  stroke: var(--lamp);
+  stroke-width: 9;
+}
+
+.lamp {
+  fill: var(--panel-deep);
+  stroke: var(--track);
+  stroke-width: 1.5;
+}
+
+.lampOn {
+  fill: var(--lamp);
+  stroke: var(--lamp);
+}
+
+.plate {
+  cursor: pointer;
+  outline: none;
+}
+
+.plate rect {
+  fill: var(--plate);
+  stroke: var(--track);
+  stroke-width: 1.5;
+}
+
+.plate:hover rect,
+.plate[aria-pressed="true"] rect {
+  stroke-width: 3;
+}
+
+.plate:focus-visible rect {
+  stroke: var(--lamp);
+  stroke-width: 4;
+}
+
+.name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.map .up {
+  fill: var(--good);
+}
+
+.map .down {
+  fill: var(--bad);
+  font-weight: 700;
+}
+
+.map .unknown {
+  fill: var(--quiet);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lit {
+    opacity: 0;
+    animation: pass 1.6s ease-out;
+  }
+
+  @keyframes pass {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    12%,
+    55% {
+      opacity: 1;
+    }
+  }
+}

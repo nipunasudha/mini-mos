@@ -183,16 +183,17 @@ A walk through the running system on GKE. The tour itself takes about 10 minutes
    ```sh
    kubectl -n argocd get applications
    ```
-   Expect `root`, `strimzi-operator`, `cnpg-operator`, `kube-prometheus-stack`, `mos-kafka`, `mos-postgres`, `mos-observability`, `ledger-api`, `bank-emulator`, `bill-scheduler` and `notifier`, all `Synced` and `Healthy`. Also check that nothing is stuck:
+   Expect `root`, `strimzi-operator`, `cnpg-operator`, `kube-prometheus-stack`, `mos-kafka`, `mos-postgres`, `mos-observability`, `ledger-api`, `bank-emulator`, `bill-scheduler`, `notifier`, `observer` and `web-app`, all `Synced` and `Healthy`. Also check that nothing is stuck:
    ```sh
    kubectl get pods -A | grep -v -E 'Running|Completed'
    ```
-4. **Open the four port-forwards**, each in its own terminal tab, and leave them running.
+4. **Open the five port-forwards**, each in its own terminal tab, and leave them running.
    ```sh
    kubectl -n argocd port-forward svc/argocd-server 8081:443                    # Argo CD: https://localhost:8081
    kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80 # Grafana: http://localhost:3000
    kubectl -n mos port-forward svc/ledger-api 8080:8080                         # ledger-api: http://localhost:8080
    kubectl -n mos port-forward svc/bank-emulator 8082:8080                      # bank-emulator: http://localhost:8082
+   kubectl -n mos port-forward svc/web-app 8084:8080                            # web app: http://localhost:8084
    ```
 5. **Get the two passwords.** Both users are called `admin`. Each chart generates its password when it is installed, so the passwords are different after every rebuild.
    ```sh
@@ -206,26 +207,29 @@ A walk through the running system on GKE. The tour itself takes about 10 minutes
 
 1. **Infrastructure.** Look at `infra/modules`, run `terraform plan` in `infra/envs/dev` (it should say no changes), and read the Terratest assertions in `infra/test/provisioning_test.go`.
 2. **Argo CD.** Open the app tree. Everything is green, and the sync waves install the operators before the Kafka and Postgres resources that need them.
-3. **The money flow.** Follow the notifier log in one terminal and run the walk-through in another:
+3. **The money flow, on screen.** Open http://localhost:8084 and sign in as the admin. Create a client, then open a second tab and sign in as that client. Deposit 2500.00 and watch the map: the deposit goes through the outbox and Kafka to `bill-scheduler`, and the phone bill goes to the bank and back. Select any part of the map to see its state, or any message to see its raw JSON. Rent and power are short until a second deposit.
+
+   To see a payment come back, go to the client's page as the admin, set "Payments to return" to 1 before the first deposit, and deposit again afterwards to see the retry. Keep it to five tabs or fewer: each one holds a live connection, and browsers allow six to one address.
+4. **The same flow in a terminal.** Follow the notifier log in one terminal and run the walk-through in another:
    ```sh
    kubectl -n mos logs deploy/notifier -f
    BASE_URL=http://localhost:8080 scripts/demo.sh
    ```
    The notifier log shows the shortfall warnings for rent and power, and after the second deposit all three bills are paid. The script creates a fresh client every time, so it is safe to repeat. If a bill stays `scheduled` after the second deposit, look at the `bill-scheduler` logs (`kubectl -n mos logs deploy/bill-scheduler`).
-4. **A returned payment.** Tell the bank to return a client's next payment, then make a deposit for that client:
+5. **A returned payment, with `curl`.** Tell the bank to return a client's next payment, then make a deposit for that client:
    ```sh
    curl -X PUT localhost:8082/v1/admin/returns/c-1001 -H 'Content-Type: application/json' -d '{"count":1}'
    curl -X POST localhost:8080/v1/clients/c-1001/deposits -H "Idempotency-Key: tour-$(date +%s)" -d '{"amount_cents":250000,"source":"tour"}'
    curl -s localhost:8080/v1/clients/c-1001/bills | jq
    ```
    A few seconds later one bill is `scheduled` again with `attempt` 1, and its money is back in the pot. The next deposit pays it. This needs a client that still has a bill due within 7 days; `c-1001` runs out once its bills are paid, and then any new client created through `POST /v1/admin/clients` will do.
-5. **Replay every event** and see that nothing changes: `scripts/redeliver.sh k8s`.
-6. **Self-healing.** Run `kubectl -n mos scale deploy/ledger-api --replicas=0`, then `kubectl -n mos get pods -w`. Argo CD puts the 2 replicas back within about a minute.
-7. **The lag alert.** Start `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh` in one terminal, run `scripts/scheduler.sh stop` in another, and watch the consumer lag panel in Grafana climb toward the `MiniMosConsumerLagHigh` alert (it fires above 20 for one minute). Then run `scripts/scheduler.sh start`, watch the lag drain, and stop the traffic with Ctrl-C.
+6. **Replay every event** and see that nothing changes: `scripts/redeliver.sh k8s`.
+7. **Self-healing.** Run `kubectl -n mos scale deploy/ledger-api --replicas=0`, then `kubectl -n mos get pods -w`. Argo CD puts the 2 replicas back within about a minute.
+8. **The lag alert.** Start `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh` in one terminal, run `scripts/scheduler.sh stop` in another, and watch the consumer lag climb in Grafana and on the web app's map, toward the `MiniMosConsumerLagHigh` alert (it fires above 20 for one minute). Then run `scripts/scheduler.sh start`, watch the lag drain, and stop the traffic with Ctrl-C.
 
 ### Adding a service
 
-`notifier` was added after the other two services by [pull request #1](https://github.com/nipunasudha/mini-mos/pull/1): a folder under `services/` and a values file under `deploy/services/`, with no change to CI, the Makefile or the chart. CI and the Makefile build Go services (with a `go.mod`) and Java services (with a `pom.xml`); another language needs its own steps in both first. Once such a pull request is merged, the ApplicationSet creates the app, CI builds and pushes the image, and CI then commits the image tag.
+`notifier` was added after the other two services by [pull request #1](https://github.com/nipunasudha/mini-mos/pull/1): a folder under `services/` and a values file under `deploy/services/`, with no change to CI, the Makefile or the chart. CI and the Makefile build Go services (with a `go.mod`), Java services (with a `pom.xml`) and Node services (with a `package.json`); another language needs its own steps in both first. Once such a pull request is merged, the ApplicationSet creates the app, CI builds and pushes the image, and CI then commits the image tag.
 
 The new pod may show `ImagePullBackOff` for a few minutes. This is expected. Argo CD creates the app as soon as it sees the new folder, so the pod first asks for an image that CI has not pushed yet. It fixes itself once Argo CD syncs the tag commit.
 
