@@ -11,13 +11,15 @@ type Metrics struct {
 	// Own registry (not the global one) so tests can build as many as they like.
 	Registry *prometheus.Registry
 
-	HTTPRequests    *prometheus.CounterVec
-	HTTPDuration    *prometheus.HistogramVec
-	Deposits        prometheus.Counter
-	DepositCents    prometheus.Counter
-	Payments        *prometheus.CounterVec // result: paid|replayed|insufficient_funds|already_paid
-	OutboxPending   prometheus.Gauge
-	OutboxPublished prometheus.Counter
+	HTTPRequests         *prometheus.CounterVec
+	HTTPDuration         *prometheus.HistogramVec
+	Deposits             prometheus.Counter
+	DepositCents         prometheus.Counter
+	Payments             *prometheus.CounterVec // result: accepted|replayed|insufficient_funds|in_progress|already_paid
+	PaymentResults       *prometheus.CounterVec // result: settled|returned
+	OldestPendingPayment prometheus.Gauge
+	OutboxPending        prometheus.Gauge
+	OutboxPublished      prometheus.Counter
 }
 
 func New() *Metrics {
@@ -38,6 +40,12 @@ func New() *Metrics {
 		Payments: f.NewCounterVec(prometheus.CounterOpts{
 			Name: "ledger_payments_total", Help: "Payment requests by result.",
 		}, []string{"result"}),
+		PaymentResults: f.NewCounterVec(prometheus.CounterOpts{
+			Name: "ledger_payment_results_total", Help: "Payments finished by the bank, by result (repeats excluded).",
+		}, []string{"result"}),
+		OldestPendingPayment: f.NewGauge(prometheus.GaugeOpts{
+			Name: "ledger_oldest_pending_payment_seconds", Help: "Age of the oldest payment still waiting for a result from the bank, 0 if none.",
+		}),
 		OutboxPending:   f.NewGauge(prometheus.GaugeOpts{Name: "ledger_outbox_pending", Help: "Outbox rows not yet published."}),
 		OutboxPublished: f.NewCounter(prometheus.CounterOpts{Name: "ledger_outbox_published_total", Help: "Outbox rows published to Kafka."}),
 	}
