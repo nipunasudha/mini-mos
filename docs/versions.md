@@ -6,6 +6,9 @@ Current stable at build time. Update this file whenever a pin changes.
 | --- | --- | --- |
 | Go | 1.27.4 | `services/*/go.mod`, `tests/e2e/go.mod`, Dockerfiles (`golang:1.27.4`) |
 | Runtime image | `gcr.io/distroless/static-debian12:nonroot` | Dockerfiles |
+| Java | 25 (Temurin 25 build, `gcr.io/distroless/java25-debian13:nonroot` runtime) | `services/bank-emulator/pom.xml`, Dockerfile, `services.yml` |
+| Spring Boot | 4.2.1 (also sets the versions of the other Java libraries) | `services/bank-emulator/pom.xml` |
+| Maven | 3.10.3 (image build), 3.10.2 (wrapper) | `services/bank-emulator/Dockerfile`, `.mvn/wrapper/maven-wrapper.properties` |
 | go-chi/chi | v5.5.0 | `services/ledger-api/go.mod` |
 | jackc/pgx | v5.13.0 | `services/ledger-api/go.mod` |
 | pressly/goose | v3.30.2 | `services/ledger-api/go.mod` |
@@ -14,7 +17,7 @@ Current stable at build time. Update this file whenever a pin changes.
 | google/uuid | v1.6.0 | `services/*/go.mod` |
 | testcontainers-go (+ postgres module) | v0.45.0 | `services/ledger-api/go.mod` |
 | Postgres (compose) | 19.0 | `docker-compose.yml` |
-| Postgres (integration tests) | 19.0-alpine | `services/ledger-api/internal/store/store_integration_test.go` |
+| Postgres (integration tests) | 19.0-alpine | `services/ledger-api/internal/store/store_integration_test.go`, `BankEmulatorTest.java` |
 | Kafka | apache/kafka 4.4.0 | `docker-compose.yml` |
 | golangci-lint | v2.15.0 | `Makefile` |
 | Terraform | 1.17.2 (`required_version = "~> 1.17"`) | `infra/**/versions.tf`, CI |
@@ -30,4 +33,4 @@ Current stable at build time. Update this file whenever a pin changes.
 | Helm (CLI) | v4.3.2 | CI `azure/setup-helm` |
 | yq | v4.54.3 (preinstalled on the ubuntu-24.04 runner image) | `.github/workflows/services.yml` |
 | Trivy | v0.76.2 | `.github/workflows/services.yml` |
-| GitHub Actions | checkout v7.0.1, setup-go v7.1.0, golangci-lint-action v9.3.0, trivy-action v0.36.0, auth v3.0.0, setup-helm v5.1.0, setup-terraform v4.0.1, github-script v9.0.0, upload-artifact v7.0.2 (all SHA-pinned) | `.github/workflows/*.yml` |
+| GitHub Actions | checkout v7.0.1, setup-go v7.1.0, setup-java v6.3.0, golangci-lint-action v9.3.0, trivy-action v0.36.0, auth v3.0.0, setup-helm v5.1.0, setup-terraform v4.0.1, github-script v9.0.0, upload-artifact v7.0.2 (all SHA-pinned) | `.github/workflows/*.yml` |
