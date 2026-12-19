@@ -1,0 +1,169 @@
+/* The glass panel is drawn like a railway signal box: thick track on painted steel, with
+   lamps that light where something is moving. Everything around it stays quiet. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #1d2a2c);
+  --ink: light-dark(#1a2b2e, #e8efec);
+  --quiet: light-dark(#56686a, #a3b5b3);
+  --line: light-dark(#d3dcd9, #3a4b4d);
+  --panel: light-dark(#d5dfd9, #2a3b3a);
+  --panel-deep: light-dark(#c3d0c9, #223130);
+  --plate: light-dark(#f7faf8, #354846);
+  --track: light-dark(#3c4f4c, #8ba09b);
+  --lamp: light-dark(#e88b00, #ffb52e);
+  --good: light-dark(#17693f, #7fd3a3);
+  --bad: light-dark(#b3261e, #ff9d92);
+  --client: light-dark(#1b4f8f, #24568f);
+  --admin: light-dark(#75285f, #7c3168);
+  --role: var(--client);
+  font:
+    16px / 1.5 "Avenir Next",
+    "Segoe UI",
+    "Noto Sans",
+    sans-serif;
+}
+
+[data-role="admin"] {
+  --role: var(--admin);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 1.75rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+p {
+  margin: 0;
+  max-width: 65ch;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.5rem 1.125rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--role);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  filter: brightness(1.12);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+input,
+select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: var(--page);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+th {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* Amounts line up by digit. */
+.amount {
+  padding-right: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+.stack {
+  display: grid;
+  gap: 2.5rem;
+  align-content: start;
+}
+
+.stack > section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-x: auto;
+  margin: -3px; /* room for focus rings inside the scrolling box */
+  padding: 3px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}
