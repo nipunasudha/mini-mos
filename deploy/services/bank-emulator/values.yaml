@@ -3,7 +3,7 @@
 name: bank-emulator
 image:
   repository: us-east1-docker.pkg.dev/project-819c8f08-cfa4-43ca-82a/mini-mos/bank-emulator
-  tag: "83e97bc57b9f3e5e76fa5d6530a709a1d541278a"
+  tag: "80a968615519b517591f4b269d3e1bc6a2b401f5"
 replicas: 1
 env:
   LEDGER_URL: http://ledger-api.mos.svc:8080
