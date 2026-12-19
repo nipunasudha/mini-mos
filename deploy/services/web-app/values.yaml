@@ -3,7 +3,7 @@
 name: web-app
 image:
   repository: us-east1-docker.pkg.dev/project-819c8f08-cfa4-43ca-82a/mini-mos/web-app
-  tag: "f495f072b392108c3bc5d8f5e1e2757fb22838cd"
+  tag: "6e02501eeceefb1390de465af92af290daf787d9"
 replicas: 1 # the key that signs sessions is made at startup, so two copies would not agree
 env:
   LEDGER_URL: http://ledger-api.mos.svc:8080
