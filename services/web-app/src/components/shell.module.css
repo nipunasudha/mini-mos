@@ -26,6 +26,30 @@
 
 .main {
   width: 100%;
+  min-width: 0;
   max-width: 60rem;
   padding: 2rem 1.5rem 4rem;
+}
+
+/* Page and panel side by side, each scrolling on its own, so acting never hides the result. */
+@media (min-width: 68rem) {
+  .frame {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(30rem, 38rem);
+    min-height: 0;
+  }
+
+  .columns:has([data-open="false"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .columns > * {
+    overflow-y: auto;
+  }
 }

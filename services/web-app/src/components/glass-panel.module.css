@@ -1,0 +1,86 @@
+.panel {
+  display: grid;
+  grid-auto-rows: max-content; /* a long message list must not squeeze the map */
+  gap: 1rem;
+  align-content: start;
+  padding: 1rem 1.25rem 2rem;
+  background: var(--panel);
+}
+
+.panel button {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--track);
+  background: var(--plate);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+}
+
+.head > :last-child {
+  margin-left: auto;
+}
+
+.live {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.875rem;
+}
+
+.live::before {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--track);
+  border-radius: 50%;
+  content: "";
+}
+
+.live[data-live="true"]::before {
+  border-color: var(--lamp);
+  background: var(--lamp);
+}
+
+.hint {
+  font-size: 0.875rem;
+}
+
+.inspector {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1.5px solid var(--track);
+  border-radius: 4px;
+  background: var(--plate);
+  font-size: 0.875rem;
+}
+
+.inspector dl,
+.inspector dd {
+  margin: 0;
+}
+
+.inspector dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  justify-content: space-between;
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--panel-deep);
+}
+
+.inspector dt {
+  color: var(--quiet);
+}
+
+.inspector pre {
+  max-height: 20rem;
+  margin: 0.5rem 0 0;
+  overflow: auto;
+  font-size: 0.75rem;
+}

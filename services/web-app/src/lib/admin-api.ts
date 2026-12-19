@@ -1,8 +1,9 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
-import { requireAdmin } from './auth'
+import { adminSession, requireAdmin } from './auth'
 import { call, json } from './http'
 import * as ledger from './ledger'
+import { forwardStream } from './observer'
 import type { BankState } from './types'
 
 // Everything the admin side can do. Each function checks the session itself, because a
@@ -40,4 +41,9 @@ export async function returnsLeft(id: string) {
 export async function returnNextPayments(id: string, count: number) {
   await requireAdmin()
   await call(process.env.BANK_URL, `/v1/admin/returns/${encodeURIComponent(id)}`, json('PUT', { count }))
+}
+
+export async function everyStream(request: Request) {
+  if (!(await adminSession())) return new Response('signed out', { status: 401 })
+  return forwardStream('/v1/stream/all', request)
 }

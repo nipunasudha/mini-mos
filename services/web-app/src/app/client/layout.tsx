@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
-import { Refresher } from '@/components/refresher'
 import { Shell } from '@/components/shell'
 import { requireClient } from '@/lib/auth'
+import { myMoneyInFlight } from '@/lib/client-api'
 import { signOutClient } from './actions'
 
 export default async function ClientLayout({ children }: { children: ReactNode }) {
   const { name } = await requireClient()
   return (
     <Shell
-      side="client"
+      view={{ side: 'client', inFlightCents: await myMoneyInFlight() }}
       who={`Client: ${name}`}
       links={[
         { href: '/client', text: 'Pots and bills' },
@@ -16,7 +16,6 @@ export default async function ClientLayout({ children }: { children: ReactNode }
       ]}
       signOut={signOutClient}
     >
-      <Refresher />
       {children}
     </Shell>
   )

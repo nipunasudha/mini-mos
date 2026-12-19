@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { GlassPanel, type View } from './glass-panel'
 import styles from './shell.module.css'
 
 type Props = {
-  side: 'client' | 'admin'
+  view: View
   who: string
   links: { href: string; text: string }[]
   signOut: () => Promise<void>
@@ -11,9 +12,9 @@ type Props = {
 }
 
 /** The frame around every signed-in page. The side is always written out, not only coloured. */
-export function Shell({ side, who, links, signOut, children }: Props) {
+export function Shell({ view, who, links, signOut, children }: Props) {
   return (
-    <div data-role={side}>
+    <div data-role={view.side} className={styles.frame}>
       <header className={styles.header}>
         <span className={styles.who}>{who}</span>
         <nav aria-label="Pages">
@@ -27,7 +28,10 @@ export function Shell({ side, who, links, signOut, children }: Props) {
           <button type="submit">Sign out</button>
         </form>
       </header>
-      <main className={styles.main}>{children}</main>
+      <div className={styles.columns}>
+        <main className={styles.main}>{children}</main>
+        <GlassPanel view={view} />
+      </div>
     </div>
   )
 }
