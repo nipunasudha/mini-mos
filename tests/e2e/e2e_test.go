@@ -32,6 +32,7 @@ func TestE2E(t *testing.T) {
 			{"TestLedgerBalances", testLedgerBalances},
 			{"TestUnknownClientIsRejected", testUnknownClientIsRejected},
 			{"TestReturnedPaymentIsRetriedOnNextDeposit", testReturnedPaymentIsRetriedOnNextDeposit},
+			{"TestStreamShowsOnlyOwnEvents", testStreamShowsOnlyOwnEvents},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
