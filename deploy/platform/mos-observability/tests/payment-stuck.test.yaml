@@ -1,0 +1,32 @@
+rule_files:
+  - rules.yaml   # relative to this file
+evaluation_interval: 15s
+tests:
+  - name: a payment that keeps getting older fires once, whatever the number of replicas
+    interval: 15s
+    input_series:
+      - series: 'ledger_oldest_pending_payment_seconds{pod="a"}'
+        values: '0+15x40' # ages 15s every 15s
+      - series: 'ledger_oldest_pending_payment_seconds{pod="b"}'
+        values: '0+15x40'
+    alert_rule_test:
+      - eval_time: 5m # exactly 300s old: not over the limit yet
+        alertname: MiniMosPaymentStuck
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: MiniMosPaymentStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "A payment has had no result from the bank for over 5 minutes"
+              description: "The oldest pending payment is 8m 0s old. Is bank-emulator up?"
+  - name: steady traffic that always finishes does not fire
+    interval: 15s
+    input_series:
+      - series: 'ledger_oldest_pending_payment_seconds{pod="a"}'
+        values: '2 0 3 1 0 2 0 3 1 0 2 0 3 1 0 2 0 3 1 0 2 0 3 1 0 2 0 3 1 0 2 0 3'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MiniMosPaymentStuck
+        exp_alerts: []
