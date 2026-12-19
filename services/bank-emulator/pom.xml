@@ -16,6 +16,8 @@
 
   <properties>
     <java.version>25</java.version>
+    <!-- Keeps the build output readable; the logs are in target/surefire-reports. -->
+    <maven.test.redirectTestOutputToFile>true</maven.test.redirectTestOutputToFile>
   </properties>
 
   <dependencies>
