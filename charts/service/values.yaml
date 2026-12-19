@@ -16,6 +16,8 @@ resources:
 probes:
   readinessPath: /readyz
   livenessPath: /healthz
+tmpDir:
+  enabled: false     # true: writable /tmp; the rest of the filesystem stays read-only
 initMigrate:
   enabled: false     # true: init container runs the same image with args ["migrate"]
 service:

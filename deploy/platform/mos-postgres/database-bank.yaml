@@ -1,0 +1,12 @@
+# bank-emulator's own database on the shared Postgres server. A real bank would not share
+# one with us; a separate database keeps the two sets of tables apart without a second server.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: mos-bank
+  namespace: mos
+spec:
+  cluster:
+    name: mos-pg
+  name: bank
+  owner: app
