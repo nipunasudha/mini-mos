@@ -227,6 +227,24 @@ A walk through the running system on GKE. The tour itself takes about 10 minutes
 7. **Self-healing.** Run `kubectl -n mos scale deploy/ledger-api --replicas=0`, then `kubectl -n mos get pods -w`. Argo CD puts the 2 replicas back within about a minute.
 8. **The lag alert.** Start `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh` in one terminal, run `scripts/scheduler.sh stop` in another, and watch the consumer lag climb in Grafana and on the web app's map, toward the `MiniMosConsumerLagHigh` alert (it fires above 20 for one minute). Then run `scripts/scheduler.sh start`, watch the lag drain, and stop the traffic with Ctrl-C.
 
+### Run the tests against the cluster
+
+Both end-to-end suites also run against GKE. Keep the `ledger-api`, `bank-emulator` and `web-app` port-forwards from above open, and add one for `observer`:
+
+```sh
+kubectl -n mos port-forward svc/observer 8083:8080
+```
+
+Then, from the repo root:
+
+```sh
+(cd tests/e2e && BASE_URL=http://localhost:8080 BANK_URL=http://localhost:8082 OBSERVER_URL=http://localhost:8083 \
+  REDELIVER_CMD="../../scripts/redeliver.sh k8s" go test -tags e2e -count=1 -v ./...)
+(cd services/web-app && npm ci && npx playwright install --only-shell chromium && WEB_URL=http://localhost:8084 npm run e2e)
+```
+
+The first takes about a minute and the second about half a minute. The first one also stops `bill-scheduler` for a moment to replay every event, then starts it again. Both create their own clients, which stay in the database afterwards. If a local stack is already using these ports, forward to other ones and change the addresses to match.
+
 ### Adding a service
 
 `notifier` was added after the other two services by [pull request #1](https://github.com/nipunasudha/mini-mos/pull/1): a folder under `services/` and a values file under `deploy/services/`, with no change to CI, the Makefile or the chart. CI and the Makefile build Go services (with a `go.mod`), Java services (with a `pom.xml`) and Node services (with a `package.json`); another language needs its own steps in both first. Once such a pull request is merged, the ApplicationSet creates the app, CI builds and pushes the image, and CI then commits the image tag.
@@ -290,9 +308,9 @@ Each entry gives what you will see, one command that confirms it, and the fix. F
 - Fix: Grafana needs about 300 MB while starting, and a 256Mi limit killed it. The limit in `deploy/platform/kube-prometheus-stack.yaml` is 512Mi. If it happens again, raise it there and push.
 
 **Argo CD shows stale or wrong status right after an unpause.**
-- Symptom: apps show `Unknown`, `Progressing` or `OutOfSync`, for a few minutes while pods are still starting.
+- Symptom: apps show `Unknown`, `Progressing`, `Degraded` or `OutOfSync`, for a few minutes while pods are still starting. Pods that need Kafka are not Ready, and `observer`, `mos-kafka-entity-operator` and `mos-kafka-kafka-exporter` restart a few times.
 - Confirm: `kubectl get pods -A | grep -v -E 'Running|Completed'` lists pods that are still starting.
-- Fix: wait. After an unpause, pods pull their images and start in order, which takes about 10 minutes. Only if an app is still wrong once its pods are Ready, hard refresh it: `kubectl -n argocd annotate application <app> argocd.argoproj.io/refresh=hard`.
+- Fix: wait. After an unpause, pods pull their images and start in order, which takes about 10 minutes. The Kafka broker is one of the last: on 2026-12-19 its pod, `mos-kafka-dual-role-0`, was created about 7.5 minutes after the nodes, and everything was Healthy about 2 minutes later. Only if an app is still wrong once its pods are Ready, hard refresh it: `kubectl -n argocd annotate application <app> argocd.argoproj.io/refresh=hard`.
 
 **Consumer lag shows `-1`, or a negative total.**
 - Symptom: a lag query returns -1 for some partitions, or a sum below zero.
