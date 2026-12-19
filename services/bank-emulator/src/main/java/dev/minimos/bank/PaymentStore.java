@@ -91,6 +91,19 @@ class PaymentStore {
                 .optional();
     }
 
+    /** The 50 newest payments, and the return rules that are not used up. */
+    BankState state() {
+        return new BankState(
+                jdbc.sql("SELECT " + COLUMNS + """
+                        , created_at, settle_at, notified_at
+                        FROM payments ORDER BY created_at DESC, id LIMIT 50""")
+                        .query(BankState.PaymentRow.class)
+                        .list(),
+                jdbc.sql("SELECT reference, remaining FROM return_rules WHERE remaining > 0 ORDER BY reference")
+                        .query(BankState.ReturnRule.class)
+                        .list());
+    }
+
     void markNotified(UUID id) {
         jdbc.sql("UPDATE payments SET notified_at = now() WHERE id = :id").param("id", id).update();
     }

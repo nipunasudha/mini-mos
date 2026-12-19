@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -96,6 +97,31 @@ class BankEmulatorTest {
         pay(second, "c-return", "4500");
         await().untilAsserted(() -> assertThat(webhooksFor(second)).hasSize(1));
         assertThat(webhooksFor(second).getFirst()).contains("\"result\":\"settled\"");
+    }
+
+    @Test
+    void showsPaymentsAndReturnRules() {
+        send("PUT", "/v1/admin/returns/c-state", "{\"count\":2}");
+        send("PUT", "/v1/admin/returns/c-state-cleared", "{\"count\":0}");
+        UUID id = UUID.randomUUID();
+        pay(id, "c-state", "4500");
+        String accepted = statePayment(id);
+        assertThat(accepted).contains("\"reference\":\"c-state\"", "\"amount_cents\":4500", "\"created_at\":\"", "\"settle_at\":\"");
+
+        // Once the ledger has confirmed the webhook, and one of the two returns is used up.
+        await().untilAsserted(() -> assertThat(statePayment(id))
+                .contains("\"status\":\"returned\"", "\"reason\":\"account_closed\"", "\"notified_at\":\""));
+        assertThat(send("GET", "/v1/admin/state", "").body())
+                .contains("{\"reference\":\"c-state\",\"remaining\":1}")
+                .doesNotContain("c-state-cleared");
+    }
+
+    /** The one payment's JSON object out of the state. */
+    private String statePayment(UUID id) {
+        HttpResponse<String> response = send("GET", "/v1/admin/state", "");
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.body().lines().flatMap(b -> Arrays.stream(b.split("(?=\\{)")))
+                .filter(o -> o.contains(id.toString())).findFirst().orElseThrow();
     }
 
     @Test
