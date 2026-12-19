@@ -81,8 +81,9 @@ jobs:
       - name: Detect language
         id: lang
         run: |
-          if [ -f go.mod ]; then echo "name=go"; elif [ -f pom.xml ]; then echo "name=java"; else
-            echo "no go.mod or pom.xml in $PWD" >&2; exit 1; fi >> "$GITHUB_OUTPUT"
+          if [ -f go.mod ]; then echo "name=go"; elif [ -f pom.xml ]; then echo "name=java"
+          elif [ -f package.json ]; then echo "name=node"; else
+            echo "no go.mod, pom.xml or package.json in $PWD" >&2; exit 1; fi >> "$GITHUB_OUTPUT"
 
       # Each Go service is its own module, so every Go step runs inside its directory.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -120,6 +121,17 @@ jobs:
       # Compiles and runs every test, including the ones that start a throwaway Postgres.
       - run: ./mvnw -q -B verify
         if: steps.lang.outputs.name == 'java'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.lang.outputs.name == 'node'
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: services/${{ matrix.svc }}/package-lock.json
+
+      # lint includes the type check.
+      - run: npm ci && npm run lint && npm test
+        if: steps.lang.outputs.name == 'node'
 
       - name: Build image
         run: docker build -t "$IMAGE" .
@@ -194,6 +206,13 @@ jobs:
       # `make e2e` = compose up --build --wait, poll /readyz, then the e2e suite with
       # REDELIVER_CMD pointing at scripts/redeliver.sh compose. One definition for dev and CI.
       - run: make e2e
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: services/web-app/package-lock.json
+      # Uses the stack that `make e2e` left running.
+      - run: make e2e-web
       - name: Collect compose logs
         if: failure()
         run: docker compose logs --no-color > compose.log
@@ -201,7 +220,9 @@ jobs:
         if: failure()
         with:
           name: compose-logs
-          path: compose.log
+          path: |
+            compose.log
+            services/web-app/test-results
       - name: Tear down
         if: always()
         run: docker compose down -v

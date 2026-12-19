@@ -15,6 +15,6 @@ env:
 envFromSecrets:
   - {name: DATABASE_URL, secret: mos-pg-app, key: uri}
 networkPolicy:
-  allowFrom: [bill-scheduler, bank-emulator, observer] # the bank calls the payment results webhook
+  allowFrom: [bill-scheduler, bank-emulator, observer, web-app] # the bank calls the payment results webhook
 pdb:
   enabled: true

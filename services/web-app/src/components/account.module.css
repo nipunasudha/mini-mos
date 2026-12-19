@@ -1,0 +1,22 @@
+.pots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1rem 1.5rem;
+  margin: 0;
+}
+
+.pots div {
+  padding-top: 0.5rem;
+  border-top: 4px solid var(--role);
+}
+
+.pots dt {
+  color: var(--quiet);
+}
+
+.pots dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

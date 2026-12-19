@@ -1,0 +1,20 @@
+# web-app's whole platform contract. CI's promote job rewrites image.tag after merge;
+# "bootstrap" is only a placeholder until then.
+name: web-app
+image:
+  repository: us-east1-docker.pkg.dev/project-819c8f08-cfa4-43ca-82a/mini-mos/web-app
+  tag: "bootstrap"
+replicas: 1 # the key that signs sessions is made at startup, so two copies would not agree
+env:
+  LEDGER_URL: http://ledger-api.mos.svc:8080
+  BANK_URL: http://bank-emulator.mos.svc:8080
+  OBSERVER_URL: http://observer.mos.svc:8080
+resources:
+  requests: {cpu: 50m, memory: 192Mi}
+  limits: {memory: 512Mi}
+metrics:
+  enabled: false # it serves pages; observer and ledger-api carry the numbers
+networkPolicy:
+  allowFrom: [] # no login, so nothing in the cluster may call it; people use a port-forward
+pdb:
+  enabled: false # one replica: a PDB with minAvailable 1 would block node drains

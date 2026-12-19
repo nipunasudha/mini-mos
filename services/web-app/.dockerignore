@@ -1,0 +1,8 @@
+.git
+.next
+node_modules
+e2e
+playwright-report
+test-results
+**/*.test.ts
+Dockerfile

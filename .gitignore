@@ -55,3 +55,11 @@ terraform.rc
 charts/*/charts/
 charts/*/*.tgz
 /.mcp.json
+
+# Node
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+playwright-report/
+test-results/
