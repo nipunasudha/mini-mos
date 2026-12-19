@@ -7,7 +7,9 @@
 
 mini-MOS is a small money platform. A client's pay arrives as a deposit, the platform splits it into pots (rent, power, phone, living), and bills are paid out of those pots, through a bank, when they fall due. If a pot cannot cover a bill, the platform raises a shortfall warning. If the bank returns a payment, the money goes back to the pot and the bill is tried again on the next deposit.
 
-![The web app: a client's deposit on the left, and its way through the system on the right](docs/img/web-app.png)
+![A recording of the web app: a client deposits their pay, and the map beside the page lights up as the message moves through the outbox and Kafka to the bill scheduler](docs/img/web-app.gif)
+
+*The web app. A client deposits their pay on the left, and the panel on the right shows each message as it moves through the system.*
 
 What this demonstrates:
 
@@ -61,6 +63,10 @@ flowchart LR
 
 ## Screenshots
 
+The web app just after a new client's first deposit. The phone bill is with the bank, with its $45.00 held until the bank answers, and the rent and power pots are still short:
+
+![The web app: a client's pots and bills on the left, the live map and Kafka messages on the right](docs/img/web-app.png)
+
 The Grafana dashboard under steady deposits. `bill-scheduler` was stopped for two and a half minutes, so consumer lag climbed past the alert line at 20, then drained as soon as it restarted:
 
 ![Grafana dashboard for mini-MOS](docs/img/grafana.png)
@@ -89,7 +95,7 @@ In the web app, sign in as the admin in one tab and create a client, then sign i
 
 ### On GKE
 
-The same system runs on a private GKE cluster that Terraform builds and Argo CD fills. [docs/runbook.md](docs/runbook.md) covers the one-time setup, the daily pause and unpause, a guided tour of the running system and what to do when something breaks.
+The same system, web app included, runs on a private GKE cluster that Terraform builds and Argo CD fills. Nothing is open to the internet, so you reach the web app through a port-forward. [docs/runbook.md](docs/runbook.md) covers the one-time setup, the daily pause and unpause, a guided tour of the running system and what to do when something breaks.
 
 ## Repository layout
 
@@ -126,7 +132,7 @@ Every choice, with what was rejected, is in [docs/decisions.md](docs/decisions.m
 
 ## Testing
 
-There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker; the ones for `bank-emulator` also need JDK 25. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka, the scheduler and the bank, and the same suite runs against GKE through a port-forward. `make e2e-web` does the same for the web app in a real browser. Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. The Prometheus alert rules have their own unit tests (`make test-alerts`, using promtool). `make lint` runs `go vet` and golangci-lint, and Biome and the type check for the web app.
+There are four layers. Unit tests (`make test`) check the logic, such as allocation and retry maths. Integration tests (`make test-integration`) run the real database transactions against a throwaway Postgres started by Docker; the ones for `bank-emulator` also need JDK 25. End-to-end tests (`make e2e`) check the guarantees across HTTP, Postgres, Kafka, the scheduler and the bank, and `make e2e-web` checks the web app in a real browser. Both suites also run against GKE through port-forwards ([runbook, section 8](docs/runbook.md#8-guided-tour)). Terratest checks the infrastructure itself in three tiers: `make infra-test-static` and `make infra-test-plan` are free, and `make infra-test-live` builds a real cluster. The Prometheus alert rules have their own unit tests (`make test-alerts`, using promtool). `make lint` runs `go vet` and golangci-lint, and Biome and the type check for the web app.
 
 ## What I'd do next
 
