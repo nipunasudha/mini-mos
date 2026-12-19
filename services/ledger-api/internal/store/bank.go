@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/ledger"
+	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/outbox"
 )
 
 // OutgoingPayment is what the bank needs to know about one payment.
@@ -42,10 +43,11 @@ func (s *Store) SendPayment(ctx context.Context, id uuid.UUID, send func(Outgoin
 	defer tx.Rollback(ctx) // no-op after Commit
 
 	p := OutgoingPayment{ID: id}
+	event := paymentEvent{PaymentID: id}
 	err = tx.QueryRow(ctx,
-		`SELECT b.client_id, b.payee, p.amount_cents FROM payments p JOIN bills b ON b.id = p.bill_id
+		`SELECT b.client_id, b.payee, p.amount_cents, b.id, b.pot FROM payments p JOIN bills b ON b.id = p.bill_id
 		 WHERE p.id = $1 AND p.status = 'pending' AND p.sent_at IS NULL
-		 FOR UPDATE OF p SKIP LOCKED`, id).Scan(&p.ClientID, &p.Payee, &p.AmountCents)
+		 FOR UPDATE OF p SKIP LOCKED`, id).Scan(&p.ClientID, &p.Payee, &p.AmountCents, &event.BillID, &event.Pot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // another replica has it, or it is already sent
 	}
@@ -56,6 +58,12 @@ func (s *Store) SendPayment(ctx context.Context, id uuid.UUID, send func(Outgoin
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE payments SET sent_at = now() WHERE id = $1`, id); err != nil {
+		return err
+	}
+	// If we crash before this commits, the bank's result can arrive first and this event is
+	// never written. Readers must not rely on seeing it.
+	event.Payee, event.AmountCents = p.Payee, p.AmountCents
+	if err := outbox.Insert(ctx, tx, paymentsTopic, "payment.sent", p.ClientID, event); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -109,8 +117,8 @@ func (s *Store) ApplyBankResult(ctx context.Context, r BankResult) (Result, erro
 	}
 
 	// Bill first, then pot: the same lock order as Pay, so the two cannot deadlock.
-	var clientID, pot string
-	if err := tx.QueryRow(ctx, `SELECT client_id, pot FROM bills WHERE id = $1 FOR UPDATE`, billID).Scan(&clientID, &pot); err != nil {
+	var clientID, pot, payee string
+	if err := tx.QueryRow(ctx, `SELECT client_id, pot, payee FROM bills WHERE id = $1 FOR UPDATE`, billID).Scan(&clientID, &pot, &payee); err != nil {
 		return Result{}, err
 	}
 	kind, billStatus, entries := "settlement", "paid", ledger.SettlementEntries(amount)
@@ -128,6 +136,13 @@ func (s *Store) ApplyBankResult(ctx context.Context, r BankResult) (Result, erro
 		return Result{}, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE bills SET status = $2 WHERE id = $1`, billID, billStatus); err != nil {
+		return Result{}, err
+	}
+	event := paymentEvent{PaymentID: r.PaymentID, BillID: billID, Pot: pot, Payee: payee, AmountCents: amount}
+	if r.Result == "returned" {
+		event.Reason = r.Reason
+	}
+	if err := outbox.Insert(ctx, tx, paymentsTopic, "payment."+r.Result, clientID, event); err != nil {
 		return Result{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {

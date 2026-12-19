@@ -74,7 +74,7 @@ func (s *Store) Deposit(ctx context.Context, clientID, key string, req DepositRe
 			return Result{}, err
 		}
 		event := depositEvent{depositID, req.AmountCents, shares}
-		if err := outbox.Insert(ctx, tx, "deposits.allocated", clientID, event); err != nil {
+		if err := outbox.Insert(ctx, tx, "deposits.allocated", "deposits.allocated", clientID, event); err != nil {
 			return Result{}, err
 		}
 

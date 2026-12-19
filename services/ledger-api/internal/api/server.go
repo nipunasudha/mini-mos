@@ -42,10 +42,13 @@ func (s *Server) Handler() http.Handler {
 	r.Post("/v1/clients/{clientID}/deposits", s.deposit)
 	r.Get("/v1/clients/{clientID}/pots", s.pots)
 	r.Get("/v1/clients/{clientID}/bills", s.bills)
+	r.Get("/v1/clients/{clientID}/transactions", s.transactions)
 	r.Post("/v1/bills/{billID}/payments", s.pay)
 	r.Post("/v1/bank/payment-results", s.bankResult)
-	if s.adminEnabled { // when off the route does not exist, so it 404s like any unknown path
+	if s.adminEnabled { // when off these routes do not exist, so they 404 like any unknown path
 		r.Post("/v1/admin/clients", s.adminCreateClient)
+		r.Get("/v1/admin/clients", s.adminClients)
+		r.Get("/v1/admin/state", s.adminState)
 	}
 	return r
 }

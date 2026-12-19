@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/ledger"
+	"github.com/nipunasudha/mini-mos/services/ledger-api/internal/outbox"
 )
 
 type paymentResponse struct {
@@ -20,17 +21,32 @@ type paymentResponse struct {
 	Status      string    `json:"status"`
 }
 
+// paymentsTopic carries all payment event types. One topic, not one per type: Kafka only
+// keeps order within a partition, and "requested" must stay ahead of "settled".
+const paymentsTopic = "payments"
+
+// paymentEvent is the `data` of every event on the payments topic. The events only announce
+// a change that is already in the ledger; nothing pays or refunds because of one.
+type paymentEvent struct {
+	PaymentID   uuid.UUID `json:"payment_id"`
+	BillID      uuid.UUID `json:"bill_id"`
+	Pot         string    `json:"pot"`
+	Payee       string    `json:"payee"`
+	AmountCents int64     `json:"amount_cents"`
+	Reason      string    `json:"reason,omitempty"` // only for payment.returned
+}
+
 // Pay takes a bill's money out of its pot and records a pending payment, once per
 // idempotency key and with at most one live payment per bill. The bank is not called here:
 // the sender in internal/bank does that, and ApplyBankResult finishes the payment.
 // The request has no body, so the "request" we hash is the bill ID.
 func (s *Store) Pay(ctx context.Context, billID uuid.UUID, key string) (Result, error) {
 	return s.idempotent(ctx, "payment:"+billID.String(), key, Hash(billID.String()), func(tx pgx.Tx) (Result, error) {
-		var clientID, pot, status string
+		var clientID, pot, payee, status string
 		var amount int64
 		err := tx.QueryRow(ctx,
-			`SELECT client_id, pot, amount_cents, status FROM bills WHERE id = $1 FOR UPDATE`, billID).
-			Scan(&clientID, &pot, &amount, &status)
+			`SELECT client_id, pot, payee, amount_cents, status FROM bills WHERE id = $1 FOR UPDATE`, billID).
+			Scan(&clientID, &pot, &payee, &amount, &status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, reject(http.StatusNotFound, "bill_not_found", "no such bill")
 		}
@@ -77,6 +93,10 @@ func (s *Store) Pay(ctx context.Context, billID uuid.UUID, key string) (Result, 
 			return Result{}, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE bills SET status = 'processing' WHERE id = $1`, billID); err != nil {
+			return Result{}, err
+		}
+		event := paymentEvent{PaymentID: paymentID, BillID: billID, Pot: pot, Payee: payee, AmountCents: amount}
+		if err := outbox.Insert(ctx, tx, paymentsTopic, "payment.requested", clientID, event); err != nil {
 			return Result{}, err
 		}
 

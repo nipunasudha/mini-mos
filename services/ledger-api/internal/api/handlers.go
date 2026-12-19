@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -131,6 +132,51 @@ func (s *Server) bills(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, bills)
+}
+
+func (s *Server) transactions(w http.ResponseWriter, r *http.Request) {
+	clientID, limit := chi.URLParam(r, "clientID"), 50
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 200 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit must be 1 to 200")
+			return
+		}
+		limit = n
+	}
+	ok, err := s.store.ClientExists(r.Context(), clientID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "client_not_found", "no such client")
+		return
+	}
+	txns, err := s.store.Transactions(r.Context(), clientID, limit)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, txns)
+}
+
+func (s *Server) adminClients(w http.ResponseWriter, r *http.Request) {
+	clients, err := s.store.Clients(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, clients)
+}
+
+func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
+	st, err := s.store.State(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) adminCreateClient(w http.ResponseWriter, r *http.Request) {

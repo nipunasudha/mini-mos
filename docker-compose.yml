@@ -67,7 +67,7 @@ services:
       retries: 30
       start_period: 10s
 
-  # One-shot: creates the topics from spec section 6. --if-not-exists makes re-runs harmless.
+  # One-shot: creates every topic. --if-not-exists makes re-runs harmless.
   topic-init:
     image: apache/kafka:4.4.0
     depends_on:
@@ -83,6 +83,7 @@ services:
         $$t --bootstrap-server kafka:9092 --create --if-not-exists --topic deposits.allocated     --partitions 3 --replication-factor 1
         $$t --bootstrap-server kafka:9092 --create --if-not-exists --topic deposits.allocated.dlq --partitions 1 --replication-factor 1
         $$t --bootstrap-server kafka:9092 --create --if-not-exists --topic pots.shortfall         --partitions 3 --replication-factor 1
+        $$t --bootstrap-server kafka:9092 --create --if-not-exists --topic payments               --partitions 3 --replication-factor 1
 
   ledger-migrate:
     <<: *ledger
