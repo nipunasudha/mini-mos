@@ -1,8 +1,9 @@
 package ledger
 
 const (
-	IncomeAccount = "external:income"
-	PayeesAccount = "external:payees"
+	IncomeAccount   = "external:income"
+	PayeesAccount   = "external:payees"
+	ClearingAccount = "external:clearing" // sent to the bank, result not known yet
 )
 
 // Entry is one leg of a ledger transaction: +credit / -debit.
@@ -23,9 +24,19 @@ func DepositEntries(clientID string, amount int64, shares []Share) []Entry {
 	return entries
 }
 
-// PaymentEntries debits the pot and credits external:payees.
+// PaymentEntries takes the money out of the pot and holds it until the bank reports back.
 func PaymentEntries(clientID, pot string, amount int64) []Entry {
-	return []Entry{{AccountID(clientID, pot), -amount}, {PayeesAccount, amount}}
+	return []Entry{{AccountID(clientID, pot), -amount}, {ClearingAccount, amount}}
+}
+
+// SettlementEntries passes held money on to the payee: the bank paid it.
+func SettlementEntries(amount int64) []Entry {
+	return []Entry{{ClearingAccount, -amount}, {PayeesAccount, amount}}
+}
+
+// ReturnEntries puts held money back into the pot: the bank could not pay it.
+func ReturnEntries(clientID, pot string, amount int64) []Entry {
+	return []Entry{{ClearingAccount, -amount}, {AccountID(clientID, pot), amount}}
 }
 
 // Sum must be 0 for every transaction (double-entry invariant).

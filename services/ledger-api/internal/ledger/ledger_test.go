@@ -49,7 +49,13 @@ func TestEntriesSumToZero(t *testing.T) {
 			}
 		}
 	}
-	if s := Sum(PaymentEntries("c-1", "rent", 120000)); s != 0 {
-		t.Errorf("payment entries sum to %d", s)
+	for name, e := range map[string][]Entry{
+		"payment":    PaymentEntries("c-1", "rent", 120000),
+		"settlement": SettlementEntries(120000),
+		"return":     ReturnEntries("c-1", "rent", 120000),
+	} {
+		if s := Sum(e); s != 0 {
+			t.Errorf("%s entries sum to %d", name, s)
+		}
 	}
 }

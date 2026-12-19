@@ -17,9 +17,12 @@ type paymentResponse struct {
 	BillID      uuid.UUID `json:"bill_id"`
 	Pot         string    `json:"pot"`
 	AmountCents int64     `json:"amount_cents"`
+	Status      string    `json:"status"`
 }
 
-// Pay pays a bill from its pot, once per idempotency key and once per bill.
+// Pay takes a bill's money out of its pot and records a pending payment, once per
+// idempotency key and with at most one live payment per bill. The bank is not called here:
+// the sender in internal/bank does that, and ApplyBankResult finishes the payment.
 // The request has no body, so the "request" we hash is the bill ID.
 func (s *Store) Pay(ctx context.Context, billID uuid.UUID, key string) (Result, error) {
 	return s.idempotent(ctx, "payment:"+billID.String(), key, Hash(billID.String()), func(tx pgx.Tx) (Result, error) {
@@ -38,6 +41,10 @@ func (s *Store) Pay(ctx context.Context, billID uuid.UUID, key string) (Result, 
 			// Returned as a normal Result, so the 409 IS stored and a retried key replays it.
 			return Result{Status: http.StatusConflict, Err: "bill_already_paid",
 				Body: errBody("bill_already_paid", "bill is already paid")}, nil
+		}
+		if status == "processing" {
+			// A rejection, so the key is NOT stored: if the bank returns the payment, this changes.
+			return Result{}, reject(http.StatusConflict, "payment_in_progress", "a payment for this bill is with the bank")
 		}
 
 		var balance int64
@@ -58,22 +65,22 @@ func (s *Store) Pay(ctx context.Context, billID uuid.UUID, key string) (Result, 
 			return Result{}, err
 		}
 		paymentID := uuid.New()
-		_, err = tx.Exec(ctx, `INSERT INTO payments (id, bill_id, txn_id, amount_cents) VALUES ($1, $2, $3, $4)`,
+		_, err = tx.Exec(ctx, `INSERT INTO payments (id, bill_id, txn_id, amount_cents, status) VALUES ($1, $2, $3, $4, 'pending')`,
 			paymentID, billID, txnID, amount)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			// Backstop: UNIQUE(bill_id). Unreachable while the bill row is locked,
+			// Backstop: one live payment per bill. Unreachable while the bill row is locked,
 			// but it must still answer correctly if someone ever removes that lock.
-			return Result{}, reject(http.StatusConflict, "bill_already_paid", "bill is already paid")
+			return Result{}, reject(http.StatusConflict, "payment_in_progress", "bill already has a live payment")
 		}
 		if err != nil {
 			return Result{}, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE bills SET status = 'paid' WHERE id = $1`, billID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE bills SET status = 'processing' WHERE id = $1`, billID); err != nil {
 			return Result{}, err
 		}
 
-		body, err := json.Marshal(paymentResponse{paymentID, billID, pot, amount})
+		body, err := json.Marshal(paymentResponse{paymentID, billID, pot, amount, "pending"})
 		return Result{Status: http.StatusCreated, Body: body}, err
 	})
 }
