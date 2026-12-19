@@ -13,11 +13,11 @@ What this demonstrates:
 - **Payments that finish later.** `bank-emulator`, a Spring Boot service, plays the outside bank: it accepts a payment at once and reports the result by webhook. The ledger holds the money in between, and copes with a bank that is down, slow, repeats itself or says no.
 - **GitOps on private GKE.** Terraform builds the cluster, Argo CD fills it through an app-of-apps and an ApplicationSet, and CI pushes images without a stored key, using Workload Identity Federation.
 - **Four layers of tests.** Unit tests, integration tests against a real Postgres (in Go and Java), end-to-end tests across the whole system, and Terratest for the infrastructure.
-- **Observability.** Prometheus scrapes every service, a Grafana dashboard follows the money, and an alert fires when Kafka consumer lag builds up.
+- **Observability.** Prometheus scrapes every service, a Grafana dashboard follows the money, and alerts fire when Kafka consumer lag builds up, events are stuck in the outbox, or a payment gets no answer from the bank.
 
 ## Architecture
 
-How money moves. `notifier` was added after the other two services by a single pull request ([#1](https://github.com/nipunasudha/mini-mos/pull/1)): one service folder and a 14-line values file, with no change to CI, the Makefile or the chart. It shows how little a new service needs.
+How money moves. `notifier` was added after the other two services by a single pull request ([#1](https://github.com/nipunasudha/mini-mos/pull/1)): one service folder and a 14-line values file, with no change to CI, the Makefile or the chart. It shows how little a new service needs. `bank-emulator` came later as the first service not written in Go, so it also needed a few one-time changes: CI and the Makefile learned to build Java, and the chart gained an optional writable `/tmp`.
 
 ```mermaid
 flowchart LR
