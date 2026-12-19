@@ -1,5 +1,9 @@
 # Every folder under services/ is a service, so a new one needs no edit here.
-SERVICES := $(notdir $(wildcard services/*))
+# Its build file says which language it is: go.mod or pom.xml.
+GO_SERVICES := $(patsubst services/%/go.mod,%,$(wildcard services/*/go.mod))
+JAVA_SERVICES := $(patsubst services/%/pom.xml,%,$(wildcard services/*/pom.xml))
+# macOS can have several JDKs, so ask it for 25; elsewhere JAVA_HOME must already point to one.
+JDK := $(shell /usr/libexec/java_home -v 25 2>/dev/null || echo "$$JAVA_HOME")
 # Pinned: lint results should not change because a new linter release came out.
 LINT_IMAGE := golangci/golangci-lint:v2.15.0
 # One line per test and a total per service (go test alone reports per package).
@@ -15,11 +19,13 @@ compose-down:
 	docker compose down -v
 
 test:
-	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race ./...) || exit 1; done
+	@for s in $(GO_SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race ./...) || exit 1; done
 
-# Needs Docker: testcontainers starts a throwaway Postgres.
+# Needs Docker: testcontainers starts a throwaway Postgres. Java services have only this kind
+# of test, so they run here and not in `make test`.
 test-integration:
-	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race -tags integration ./...) || exit 1; done
+	@for s in $(GO_SERVICES); do echo "== $$s"; (cd services/$$s && $(TESTSUM) -- -race -tags integration ./...) || exit 1; done
+	@for s in $(JAVA_SERVICES); do echo "== $$s"; (cd services/$$s && JAVA_HOME="$(JDK)" ./mvnw -q -B verify) || exit 1; done
 
 # Alert rules have unit tests (promtool). promtool reads a plain rule file, not the
 # PrometheusRule wrapper Argo CD deploys, so the rules are extracted next to the tests first
@@ -31,9 +37,9 @@ test-alerts:
 	@yq e '.spec' $(ALERTS)/prometheusrule.yaml > $(ALERTS)/tests/rules.yaml
 	@$(PROMTOOL) test rules $(notdir $(wildcard $(ALERTS)/tests/*.test.yaml))
 
-# Each service is its own Go module, so golangci-lint must run inside each directory.
+# Each Go service is its own module, so golangci-lint must run inside each directory.
 lint:
-	@for s in $(SERVICES); do \
+	@for s in $(GO_SERVICES); do \
 		(cd services/$$s && go vet ./...) || exit 1; \
 		docker run --rm -v "$(CURDIR)/services/$$s:/app" -w /app $(LINT_IMAGE) golangci-lint run || exit 1; \
 	done

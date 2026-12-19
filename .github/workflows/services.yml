@@ -77,25 +77,49 @@ jobs:
         with:
           persist-credentials: false
 
-      # Each service is its own Go module, so every Go step runs inside its directory.
+      # The build file decides which language steps run; everything from the image build on is shared.
+      - name: Detect language
+        id: lang
+        run: |
+          if [ -f go.mod ]; then echo "name=go"; elif [ -f pom.xml ]; then echo "name=java"; else
+            echo "no go.mod or pom.xml in $PWD" >&2; exit 1; fi >> "$GITHUB_OUTPUT"
+
+      # Each Go service is its own module, so every Go step runs inside its directory.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.lang.outputs.name == 'go'
         with:
           go-version-file: services/${{ matrix.svc }}/go.mod
           cache-dependency-path: services/${{ matrix.svc }}/go.sum
 
       - run: go vet ./...
+        if: steps.lang.outputs.name == 'go'
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        if: steps.lang.outputs.name == 'go'
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
           working-directory: services/${{ matrix.svc }}
 
       # -race: the relay and consumer are concurrent, so data races are a real risk.
       - run: go test -race ./...
+        if: steps.lang.outputs.name == 'go'
 
       # Integration tests start a throwaway Postgres through testcontainers; ubuntu runners have Docker.
       # This run repeats the unit tests, but it is the one that proves the DB paths.
       - run: go test -race -tags integration ./...
+        if: steps.lang.outputs.name == 'go'
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.lang.outputs.name == 'java'
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: services/${{ matrix.svc }}/pom.xml
+
+      # Compiles and runs every test, including the ones that start a throwaway Postgres.
+      - run: ./mvnw -q -B verify
+        if: steps.lang.outputs.name == 'java'
 
       - name: Build image
         run: docker build -t "$IMAGE" .

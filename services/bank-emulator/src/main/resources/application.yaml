@@ -1,0 +1,54 @@
+# Every setting a deployment changes comes from an environment variable.
+# The database is set with the standard SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD.
+bank:
+  ledger-url: ${LEDGER_URL}
+  settle-delay: ${SETTLE_DELAY:2s}
+  admin-api-enabled: ${ADMIN_API_ENABLED:false}
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: bank-emulator
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    deserialization:
+      # By default 10.5 would silently become 10. Never round money: refuse it.
+      accept-float-as-int: false
+  http:
+    clients:
+      # Together shorter than the webhook retry delay (see PaymentStore.claimNotification).
+      connect-timeout: 1s
+      read-timeout: 3s
+  task:
+    scheduling:
+      pool:
+        size: 2 # one thread per job, so a slow webhook never holds up settlement
+
+# The shared chart expects /healthz, /readyz and /metrics.
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health,prometheus
+      path-mapping:
+        prometheus: metrics
+  endpoint:
+    health:
+      group:
+        liveness:
+          include: livenessState # never touches the database
+          additional-path: server:/healthz
+        readiness:
+          include: readinessState,db
+          additional-path: server:/readyz
+
+logging:
+  structured:
+    format:
+      console: logstash # JSON lines, like the Go services

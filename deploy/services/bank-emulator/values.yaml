@@ -1,0 +1,25 @@
+# bank-emulator's whole platform contract. CI's promote job rewrites image.tag after merge;
+# "bootstrap" is only a placeholder until then.
+name: bank-emulator
+image:
+  repository: us-east1-docker.pkg.dev/project-819c8f08-cfa4-43ca-82a/mini-mos/bank-emulator
+  tag: "bootstrap"
+replicas: 1
+env:
+  LEDGER_URL: http://ledger-api.mos.svc:8080
+  SPRING_DATASOURCE_URL: jdbc:postgresql://mos-pg-rw.mos.svc:5432/bank
+  # Dev only: lets the e2e tests and the demo ask for a payment to be returned.
+  ADMIN_API_ENABLED: "true"
+envFromSecrets:
+  - {name: SPRING_DATASOURCE_USERNAME, secret: mos-pg-app, key: username}
+  - {name: SPRING_DATASOURCE_PASSWORD, secret: mos-pg-app, key: password}
+# A JVM needs far more memory than the Go services the chart defaults are sized for.
+resources:
+  requests: {cpu: 100m, memory: 384Mi}
+  limits: {memory: 512Mi}
+tmpDir:
+  enabled: true # the embedded web server needs somewhere to write
+networkPolicy:
+  allowFrom: [ledger-api]
+pdb:
+  enabled: false # one replica: a PDB with minAvailable 1 would block node drains
