@@ -16,6 +16,9 @@ coverage.*
 go.work
 go.work.sum
 
+# Java
+target/
+
 # Env and secrets
 .env
 .env.*
