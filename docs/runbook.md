@@ -225,7 +225,7 @@ A walk through the running system on GKE. The tour itself takes about 10 minutes
 
 ### Adding a service
 
-`notifier` was added after the other two services by [pull request #1](https://github.com/nipunasudha/mini-mos/pull/1): a folder under `services/` and a values file under `deploy/services/`, with no change to CI, the Makefile or the chart. Once such a pull request is merged, the ApplicationSet creates the app, CI builds and pushes the image, and CI then commits the image tag.
+`notifier` was added after the other two services by [pull request #1](https://github.com/nipunasudha/mini-mos/pull/1): a folder under `services/` and a values file under `deploy/services/`, with no change to CI, the Makefile or the chart. CI and the Makefile build Go services (with a `go.mod`) and Java services (with a `pom.xml`); another language needs its own steps in both first. Once such a pull request is merged, the ApplicationSet creates the app, CI builds and pushes the image, and CI then commits the image tag.
 
 The new pod may show `ImagePullBackOff` for a few minutes. This is expected. Argo CD creates the app as soon as it sees the new folder, so the pod first asks for an image that CI has not pushed yet. It fixes itself once Argo CD syncs the tag commit.
 
