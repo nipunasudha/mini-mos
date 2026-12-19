@@ -1,4 +1,4 @@
-# Local stack: Postgres + single-node Kafka (KRaft) + ledger-api, bill-scheduler and bank-emulator.
+# Local stack: Postgres + single-node Kafka (KRaft) + every service under services/.
 # Everything is demo-grade: one broker, replication factor 1, plaintext, throwaway passwords.
 
 # Shared by ledger-api and its two one-shot jobs (migrate, seed): same image, different args.
@@ -133,6 +133,31 @@ services:
         condition: service_completed_successfully
       ledger-api:
         condition: service_started
+
+  notifier:
+    build: services/notifier
+    image: mini-mos/notifier:local
+    restart: unless-stopped # exits on purpose, like bill-scheduler
+    environment:
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      topic-init:
+        condition: service_completed_successfully
+
+  # Reads every topic and the other services' state, and changes nothing.
+  observer:
+    build: services/observer
+    image: mini-mos/observer:local
+    restart: unless-stopped # exits on purpose, like bill-scheduler
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      LEDGER_URL: http://ledger-api:8080
+      BANK_URL: http://bank-emulator:8080
+    ports:
+      - "8083:8080"
+    depends_on:
+      topic-init:
+        condition: service_completed_successfully
 
   # Plays the outside bank. It has its own database and reaches ledger-api only by webhook.
   bank-emulator:
