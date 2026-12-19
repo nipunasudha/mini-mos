@@ -159,6 +159,19 @@ services:
       topic-init:
         condition: service_completed_successfully
 
+  # Same limits as on the cluster: a read-only disk, a non-root user and 512 MB.
+  web-app:
+    build: services/web-app
+    image: mini-mos/web-app:local
+    read_only: true
+    mem_limit: 512m
+    environment:
+      LEDGER_URL: http://ledger-api:8080
+      BANK_URL: http://bank-emulator:8080
+      OBSERVER_URL: http://observer:8080
+    ports:
+      - "8084:8080"
+
   # Plays the outside bank. It has its own database and reaches ledger-api only by webhook.
   bank-emulator:
     build: services/bank-emulator

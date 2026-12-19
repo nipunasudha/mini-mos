@@ -10,6 +10,6 @@ env:
   LEDGER_URL: http://ledger-api.mos.svc:8080
   BANK_URL: http://bank-emulator.mos.svc:8080
 networkPolicy:
-  allowFrom: [web] # it can see every client, so only the web app's server may ask
+  allowFrom: [web-app] # it can see every client, so only the web app's server may ask
 pdb:
   enabled: false # one replica: a PDB with minAvailable 1 would block node drains
