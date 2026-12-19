@@ -183,15 +183,16 @@ A walk through the running system on GKE. The tour itself takes about 10 minutes
    ```sh
    kubectl -n argocd get applications
    ```
-   Expect `root`, `strimzi-operator`, `cnpg-operator`, `kube-prometheus-stack`, `mos-kafka`, `mos-postgres`, `mos-observability`, `ledger-api`, `bill-scheduler` and `notifier`, all `Synced` and `Healthy`. Also check that nothing is stuck:
+   Expect `root`, `strimzi-operator`, `cnpg-operator`, `kube-prometheus-stack`, `mos-kafka`, `mos-postgres`, `mos-observability`, `ledger-api`, `bank-emulator`, `bill-scheduler` and `notifier`, all `Synced` and `Healthy`. Also check that nothing is stuck:
    ```sh
    kubectl get pods -A | grep -v -E 'Running|Completed'
    ```
-4. **Open the three port-forwards**, each in its own terminal tab, and leave them running.
+4. **Open the four port-forwards**, each in its own terminal tab, and leave them running.
    ```sh
    kubectl -n argocd port-forward svc/argocd-server 8081:443                    # Argo CD: https://localhost:8081
    kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80 # Grafana: http://localhost:3000
    kubectl -n mos port-forward svc/ledger-api 8080:8080                         # ledger-api: http://localhost:8080
+   kubectl -n mos port-forward svc/bank-emulator 8082:8080                      # bank-emulator: http://localhost:8082
    ```
 5. **Get the two passwords.** Both users are called `admin`. Each chart generates its password when it is installed, so the passwords are different after every rebuild.
    ```sh
@@ -211,9 +212,16 @@ A walk through the running system on GKE. The tour itself takes about 10 minutes
    BASE_URL=http://localhost:8080 scripts/demo.sh
    ```
    The notifier log shows the shortfall warnings for rent and power, and after the second deposit all three bills are paid. The script creates a fresh client every time, so it is safe to repeat. If a bill stays `scheduled` after the second deposit, look at the `bill-scheduler` logs (`kubectl -n mos logs deploy/bill-scheduler`).
-4. **Replay every event** and see that nothing changes: `scripts/redeliver.sh k8s`.
-5. **Self-healing.** Run `kubectl -n mos scale deploy/ledger-api --replicas=0`, then `kubectl -n mos get pods -w`. Argo CD puts the 2 replicas back within about a minute.
-6. **The lag alert.** Start `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh` in one terminal, run `scripts/scheduler.sh stop` in another, and watch the consumer lag panel in Grafana climb toward the `MiniMosConsumerLagHigh` alert (it fires above 20 for one minute). Then run `scripts/scheduler.sh start`, watch the lag drain, and stop the traffic with Ctrl-C.
+4. **A returned payment.** Tell the bank to return a client's next payment, then make a deposit for that client:
+   ```sh
+   curl -X PUT localhost:8082/v1/admin/returns/c-1001 -H 'Content-Type: application/json' -d '{"count":1}'
+   curl -X POST localhost:8080/v1/clients/c-1001/deposits -H "Idempotency-Key: tour-$(date +%s)" -d '{"amount_cents":250000,"source":"tour"}'
+   curl -s localhost:8080/v1/clients/c-1001/bills | jq
+   ```
+   A few seconds later one bill is `scheduled` again with `attempt` 1, and its money is back in the pot. The next deposit pays it. This needs a client that still has a bill due within 7 days; `c-1001` runs out once its bills are paid, and then any new client created through `POST /v1/admin/clients` will do.
+5. **Replay every event** and see that nothing changes: `scripts/redeliver.sh k8s`.
+6. **Self-healing.** Run `kubectl -n mos scale deploy/ledger-api --replicas=0`, then `kubectl -n mos get pods -w`. Argo CD puts the 2 replicas back within about a minute.
+7. **The lag alert.** Start `BASE_URL=http://localhost:8080 scripts/demo-traffic.sh` in one terminal, run `scripts/scheduler.sh stop` in another, and watch the consumer lag panel in Grafana climb toward the `MiniMosConsumerLagHigh` alert (it fires above 20 for one minute). Then run `scripts/scheduler.sh start`, watch the lag drain, and stop the traffic with Ctrl-C.
 
 ### Adding a service
 
@@ -230,7 +238,7 @@ The new pod may show `ImagePullBackOff` for a few minutes. This is expected. Arg
 
 Each entry gives what you will see, one command that confirms it, and the fix. Fix things in Git, not with `kubectl apply`: Argo CD would undo a manual change.
 
-### The five most likely
+### The six most likely
 
 **1. An operator's CRDs are not ready yet.**
 - Symptom: an Argo CD app is OutOfSync or Degraded with an error such as `no matches for kind "Kafka" in version "kafka.strimzi.io/v1"` (or `Cluster` for Postgres, `ServiceMonitor` for monitoring).
@@ -259,6 +267,11 @@ Each entry gives what you will see, one command that confirms it, and the fix. F
 - Symptom: `ledger-api` or `bill-scheduler` logs an unknown topic error, or no events flow.
 - Confirm: `kubectl -n mos get kafkatopic` (every topic should be `READY True`), then `kubectl -n mos logs deploy/mos-kafka-entity-operator -c topic-operator --tail=50`.
 - Fix: the broker has `auto.create.topics.enable: false`, so topics exist only as `KafkaTopic` files in `deploy/platform/mos-kafka/`. A topic must carry the label `strimzi.io/cluster: mos-kafka` and have the exact name the services use. Kafka storage is ephemeral, so after a pause or a broker restart the broker is empty, and the Topic Operator recreates the topics. If it has not, the entity operator pod is probably not Ready yet.
+
+**6. Payments get no result from the bank (`MiniMosPaymentStuck`).**
+- Symptom: the alert fires, and bills stay `processing`. No money is lost: it waits in `external:clearing`.
+- Confirm: `kubectl -n mos get pods -l app.kubernetes.io/name=bank-emulator`, then compare the two logs. `could not send payment` in `kubectl -n mos logs deploy/ledger-api` means we cannot reach the bank. `webhook for payment ... failed` in `kubectl -n mos logs deploy/bank-emulator` means the bank cannot reach us.
+- Fix: get the failing side running again. Both sides keep retrying, so the payments finish by themselves. If both pods are healthy, check that each is listed in the other's `networkPolicy.allowFrom` in `deploy/services/`. `payment refused` in the `ledger-api` log is different: the bank said no to that one payment, so retrying will not help, and the message says why. `bank sent a conflicting result` means the two sets of books disagree, so look at that payment by hand.
 
 ### The ones we actually hit
 

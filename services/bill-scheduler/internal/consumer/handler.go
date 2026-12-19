@@ -27,8 +27,8 @@ type Handler struct {
 	RetryBase   time.Duration
 }
 
-// Handle returns nil only when every due bill is paid, already paid, or
-// had its shortfall published. Any error means the record goes to the DLQ.
+// Handle returns nil only when every due bill is with the bank, already paid,
+// or had its shortfall published. Any error means the record goes to the DLQ.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	clientID, depositID, err := parseDeposit(value)
 	if err != nil {
@@ -56,8 +56,10 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 }
 
 func (h *Handler) payBill(ctx context.Context, clientID, depositID string, b ledgerclient.Bill) error {
-	// Same key on every attempt and every redelivery: ledger-api pays once.
-	key := "bill-" + b.BillID + "-" + b.DueDate
+	// Same key on every retry and every redelivery: ledger-api pays once. The attempt goes
+	// up only when the bank returned the last payment; without it, ledger-api would replay
+	// its first answer and the bill would never be tried again.
+	key := fmt.Sprintf("bill-%s-%s-%d", b.BillID, b.DueDate, b.Attempt)
 	var res ledgerclient.PayResult
 	err := retry(ctx, h.RetryBase, func() (err error) {
 		res, err = h.Ledger.Pay(ctx, b.BillID, key)

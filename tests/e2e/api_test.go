@@ -28,6 +28,7 @@ type bill struct {
 	AmountCents int64  `json:"amount_cents"`
 	DueDate     string `json:"due_date"`
 	Status      string `json:"status"`
+	Attempt     int    `json:"attempt"`
 }
 
 // client is one throwaway client; every test makes its own so tests never share state.
@@ -52,8 +53,13 @@ func randHex(t *testing.T) string {
 	return hex.EncodeToString(b)
 }
 
-// call sends one request and returns status, headers and the raw body.
+// call sends one request to ledger-api and returns status, headers and the raw body.
 func call(t *testing.T, method, path, idemKey string, body any) (int, http.Header, []byte) {
+	t.Helper()
+	return callURL(t, method, baseURL+path, idemKey, body)
+}
+
+func callURL(t *testing.T, method, url, idemKey string, body any) (int, http.Header, []byte) {
 	t.Helper()
 	var r io.Reader
 	if body != nil {
@@ -63,7 +69,7 @@ func call(t *testing.T, method, path, idemKey string, body any) (int, http.Heade
 		}
 		r = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, baseURL+path, r)
+	req, err := http.NewRequest(method, url, r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +81,7 @@ func call(t *testing.T, method, path, idemKey string, body any) (int, http.Heade
 	}
 	resp, err := httpc.Do(req)
 	if err != nil {
-		t.Fatalf("%s %s: %v", method, path, err)
+		t.Fatalf("%s %s: %v", method, url, err)
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)

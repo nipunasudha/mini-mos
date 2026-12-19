@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os/exec"
 	"reflect"
@@ -30,6 +31,7 @@ func TestE2E(t *testing.T) {
 			{"TestShortfallThenPaidAfterSecondDeposit", testShortfallThenPaidAfterSecondDeposit},
 			{"TestLedgerBalances", testLedgerBalances},
 			{"TestUnknownClientIsRejected", testUnknownClientIsRejected},
+			{"TestReturnedPaymentIsRetriedOnNextDeposit", testReturnedPaymentIsRetriedOnNextDeposit},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -114,6 +116,51 @@ func testShortfallThenPaidAfterSecondDeposit(t *testing.T) {
 
 	c.mustDeposit(t, 250000)
 	c.waitPaid(t, rent, power, phone)
+}
+
+// The bank returns the first payment: the money goes back to the pot, and the next
+// deposit pays the bill.
+func testReturnedPaymentIsRetriedOnNextDeposit(t *testing.T) {
+	if bankURL == "" {
+		t.Skip("BANK_URL not set")
+	}
+	c := newClient(t)
+	phone := c.firstBill["phone"]
+	// compose --wait does not know when the JVM is ready, so this is also the readiness check.
+	eventually(t, timeout, time.Second, func() error {
+		resp, err := httpc.Get(bankURL + "/readyz")
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("bank not ready: %d", resp.StatusCode)
+		}
+		return nil
+	})
+	// Phone is the only bill the first deposit can pay, so it is the one that comes back.
+	if s, _, b := callURL(t, "PUT", bankURL+"/v1/admin/returns/"+c.id, "", map[string]int{"count": 1}); s != http.StatusNoContent {
+		t.Fatalf("set return rule: status %d: %s", s, b)
+	}
+
+	c.mustDeposit(t, 250000)
+	eventually(t, timeout, 500*time.Millisecond, func() error {
+		for _, b := range c.bills(t, "scheduled") {
+			if b.BillID == phone && b.Attempt == 1 {
+				return nil
+			}
+		}
+		return fmt.Errorf("phone bill %s not returned yet", phone)
+	})
+	if got := c.pots(t)["phone"]; got != 5000 {
+		t.Errorf("phone pot = %d after the return, want the full 5000 back", got)
+	}
+
+	c.mustDeposit(t, 250000)
+	c.waitPaid(t, c.firstBill["rent"], c.firstBill["power"], phone)
+	if got := c.pots(t)["phone"]; got != 10000-4500 {
+		t.Errorf("phone pot = %d, want %d: the bill must be paid exactly once", got, 10000-4500)
+	}
 }
 
 // Money is conserved: pots hold exactly what came in minus what was paid out.
