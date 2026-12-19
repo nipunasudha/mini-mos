@@ -8,6 +8,7 @@ x-ledger: &ledger
   environment:
     DATABASE_URL: postgres://app:app@postgres:5432/ledger?sslmode=disable
     KAFKA_BROKERS: kafka:9092
+    BANK_URL: http://bank-emulator:8080
     ADMIN_API_ENABLED: "true"
 
 # The postgres image creates only POSTGRES_DB. It runs this once, when its volume is empty:

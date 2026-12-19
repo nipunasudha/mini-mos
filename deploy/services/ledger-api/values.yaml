@@ -9,11 +9,12 @@ initMigrate:
   enabled: true
 env:
   KAFKA_BROKERS: mos-kafka-kafka-bootstrap.mos.svc:9092
+  BANK_URL: http://bank-emulator.mos.svc:8080
   # Dev only: e2e tests and the demo create their own clients through this endpoint.
   ADMIN_API_ENABLED: "true"
 envFromSecrets:
   - {name: DATABASE_URL, secret: mos-pg-app, key: uri}
 networkPolicy:
-  allowFrom: [bill-scheduler]
+  allowFrom: [bill-scheduler, bank-emulator] # the bank calls the payment results webhook
 pdb:
   enabled: true
