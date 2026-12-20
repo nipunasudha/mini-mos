@@ -116,7 +116,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: services/${{ matrix.svc }}/pom.xml
+          # The Maven version counts too: each version needs slightly different files.
+          cache-dependency-path: |
+            services/${{ matrix.svc }}/pom.xml
+            services/${{ matrix.svc }}/.mvn/wrapper/maven-wrapper.properties
 
       # Compiles and runs every test, including the ones that start a throwaway Postgres.
       - run: ./mvnw -q -B verify
@@ -133,8 +136,9 @@ jobs:
       - run: npm ci && npm run lint && npm test
         if: steps.lang.outputs.name == 'node'
 
+      # A Java image takes its libraries from the folder the tests just filled (see its Dockerfile).
       - name: Build image
-        run: docker build -t "$IMAGE" .
+        run: docker build ${{ steps.lang.outputs.name == 'java' && '--build-context m2="$HOME/.m2/repository"' || '' }} -t "$IMAGE" .
 
       # Gate on CRITICAL only: lower severities in a base image would block every PR for
       # things the service owner mostly cannot fix. ignore-unfixed: a CVE with no patch
@@ -195,10 +199,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      COMPOSE_FILE: docker-compose.yml:.github/docker-compose.ci.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Restores the Java libraries that the build job cached, for the bank-emulator image.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        id: java
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: |
+            services/bank-emulator/pom.xml
+            services/bank-emulator/.mvn/wrapper/maven-wrapper.properties
+      # GitHub drops a cache nobody used for a week. This job then saves the new one, so fill it
+      # with the same command as the build job.
+      - run: ./mvnw -q -B verify
+        if: steps.java.outputs.cache-hit != 'true'
+        working-directory: services/bank-emulator
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tests/e2e/go.mod

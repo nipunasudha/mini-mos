@@ -1,0 +1,7 @@
+# Added to docker-compose.yml by the e2e job (COMPOSE_FILE in services.yml). The image build
+# takes its Java libraries from the folder that setup-java cached, not from Maven Central.
+services:
+  bank-emulator:
+    build:
+      additional_contexts:
+        m2: ${HOME}/.m2/repository
