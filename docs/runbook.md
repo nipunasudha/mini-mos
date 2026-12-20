@@ -308,7 +308,7 @@ Each entry gives what you will see, one command that confirms it, and the fix. F
 - Fix: Grafana needs about 300 MB while starting, and a 256Mi limit killed it. The limit in `deploy/platform/kube-prometheus-stack.yaml` is 512Mi. If it happens again, raise it there and push.
 
 **Argo CD shows stale or wrong status right after an unpause.**
-- Symptom: apps show `Unknown`, `Progressing`, `Degraded` or `OutOfSync`, for a few minutes while pods are still starting. Pods that need Kafka are not Ready, and `observer`, `mos-kafka-entity-operator` and `mos-kafka-kafka-exporter` restart a few times.
+- Symptom: apps show `Unknown`, `Progressing`, `Degraded` or `OutOfSync`, for a few minutes while pods are still starting. Pods that need Kafka are not Ready, and `mos-kafka-entity-operator` and `mos-kafka-kafka-exporter` restart a few times.
 - Confirm: `kubectl get pods -A | grep -v -E 'Running|Completed'` lists pods that are still starting.
 - Fix: wait. After an unpause, pods pull their images and start in order, which takes about 10 minutes. The Kafka broker is one of the last: on 2026-12-19 its pod, `mos-kafka-dual-role-0`, was created about 7.5 minutes after the nodes, and everything was Healthy about 2 minutes later. Only if an app is still wrong once its pods are Ready, hard refresh it: `kubectl -n argocd annotate application <app> argocd.argoproj.io/refresh=hard`.
 

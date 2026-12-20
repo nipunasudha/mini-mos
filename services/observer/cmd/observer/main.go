@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -54,34 +55,43 @@ func run() error {
 	defer client.Close()
 	adm := kadm.NewClient(client)
 
-	startCtx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	ends, err := unread(startCtx, adm)
-	for err != nil {
-		slog.Warn("kafka is not ready", "error", err)
-		select {
-		case <-startCtx.Done(): // exit, so Kubernetes restarts us with a fresh client
-			return fmt.Errorf("kafka was not ready in time: %w", err)
-		case <-time.After(time.Second):
-		}
-		ends, err = unread(startCtx, adm)
-	}
-	progress := newCatchup(ends)
-
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	hub := newHub(reg)
 	go (&Collector{LedgerURL: ledgerURL, BankURL: bankURL, Lag: kafkaLag(adm)}).Run(ctx, hub)
 
+	// Not set until Kafka has told us how much there is to read.
+	var progress atomic.Pointer[catchup]
+	caughtUp := func() bool {
+		p := progress.Load()
+		return p != nil && p.done()
+	}
 	srv := &http.Server{
 		Addr:              ":" + getenv("PORT", "8080"),
-		Handler:           newMux(hub, progress.done, reg),
+		Handler:           newMux(hub, caughtUp, reg),
 		ReadHeaderTimeout: 5 * time.Second,
 		// Streams never end by themselves, so they must stop when we are told to.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	httpErr := make(chan error, 1)
 	go func() { httpErr <- srv.ListenAndServe() }()
+
+	// The server is already up: Kafka can be minutes behind us after the cluster was paused,
+	// and Kubernetes kills a pod that does not answer /healthz.
+	ends, err := unread(ctx, adm)
+	for err != nil {
+		slog.Warn("kafka is not ready", "error", err)
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-httpErr:
+			return err
+		case <-time.After(time.Second):
+		}
+		ends, err = unread(ctx, adm)
+	}
+	reading := newCatchup(ends)
+	progress.Store(reading)
 	slog.Info("observer started", "unread_partitions", len(ends))
 
 	var failing stuck
@@ -108,7 +118,7 @@ func run() error {
 		}
 		fetches.EachRecord(func(r *kgo.Record) {
 			hub.Publish(newMessage(r))
-			progress.saw(r) // after Publish, so `ready` really means "all in the buffer"
+			reading.saw(r) // after Publish, so `ready` really means "all in the buffer"
 		})
 	}
 
