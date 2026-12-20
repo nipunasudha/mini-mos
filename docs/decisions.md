@@ -91,3 +91,4 @@ ADR-lite log: one row per non-obvious decision.
 | 2026-12-19 | Two cookies, each limited to its own side's paths | Neither side ever receives the other's session, and one browser can be both for a demo | One cookie with a role; two web apps |
 | 2026-12-19 | Sign-in has no password, and the signing key is made at startup | The app is private, and a secret cannot live in a public repo. Costs: one replica, and a restart signs everyone out | Keycloak in the cluster; Google login |
 | 2026-12-19 | The chart has an opt-in writable `/tmp` | Tomcat needs to write temp files, and the root filesystem stays read-only | Turning off `readOnlyRootFilesystem` |
+| 2026-12-20 | CI hands its cached Maven folder to the `bank-emulator` image build | The build used to download every library again in two jobs, and Maven Central sometimes refused, which failed pull requests that changed nothing in Java | Caching Docker layers in GitHub (extra actions and tokens); simply rerunning |

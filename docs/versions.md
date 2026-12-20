@@ -8,7 +8,7 @@ Current stable at build time. Update this file whenever a pin changes.
 | Runtime image | `gcr.io/distroless/static-debian12:nonroot` | Dockerfiles |
 | Java | 25 (Temurin 25 build, `gcr.io/distroless/java25-debian13:nonroot` runtime) | `services/bank-emulator/pom.xml`, Dockerfile, `services.yml` |
 | Spring Boot | 4.2.1 (also sets the versions of the other Java libraries) | `services/bank-emulator/pom.xml` |
-| Maven | 3.10.3 (image build), 3.10.2 (wrapper) | `services/bank-emulator/Dockerfile`, `.mvn/wrapper/maven-wrapper.properties` |
+| Maven | 3.10.3 (image build and wrapper; keep them the same, see the Dockerfile) | `services/bank-emulator/Dockerfile`, `.mvn/wrapper/maven-wrapper.properties` |
 | Node | 26.15.1 (build), `gcr.io/distroless/nodejs26-debian13:nonroot` (runtime) | `services/web-app/Dockerfile`, `services.yml` |
 | Next.js / React | 16.5.3 / 19.3.1 | `services/web-app/package.json` |
 | TypeScript / Biome / Vitest / Playwright | 7.1.2 / 2.6.11 / 5.1.2 / 1.66.1 | `services/web-app/package.json` |
